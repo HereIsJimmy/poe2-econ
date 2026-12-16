@@ -1,14 +1,21 @@
 import { ipcMain, shell, type App } from 'electron'
 import { join } from 'node:path'
 import { IPC } from '@shared/ipc'
-import { leaguesUrl } from '@shared/urls'
-import { isLeagues } from '@shared/validate'
-import type { League, LeaguesResult, OpenEnvironmentsResult, ResolvedEnvironment, ResolveRequest } from '@shared/types'
-import { ensureEnvironmentsFile, loadEnvironments } from './environments'
-import { NinjaClient } from './ninja/client'
-import { resolveEnvironmentData } from './resolveService'
+import type {
+  EnvironmentsResult,
+  LeaguesResult,
+  OpenEnvironmentsResult,
+  ResolvedEnvironment,
+  ResolveRequest
+} from '@shared/types'
+import { NinjaClient } from '@shared/ninja/client'
+import { getLeaguesResult, resolveEnvironmentData } from '@shared/resolveService'
+import { userAgentFor } from '@shared/userAgent'
+import { ensureEnvironmentsFile, loadEnvironments, readEnvironmentsText, saveEnvironmentsText } from './environments'
+import { FsCacheStore } from './ninja/fsCacheStore'
 import { SettingsStore } from './settings'
-import { userAgentFor } from './userAgent'
+
+const MAX_ENVIRONMENTS_TEXT = 1_000_000
 
 export interface IpcDeps {
   app: App
@@ -20,17 +27,11 @@ export function registerIpc({ app, onRendered }: IpcDeps): void {
   const settings = new SettingsStore(join(userData, 'settings.json'))
   const environmentsFile = join(userData, 'environments.json')
   const client = new NinjaClient({
-    cacheDir: join(userData, 'ninja-cache'),
+    store: new FsCacheStore(join(userData, 'ninja-cache')),
     userAgent: () => userAgentFor(app.getVersion(), settings.get().contact)
   })
 
-  ipcMain.handle(IPC.getLeagues, async (): Promise<LeaguesResult> => {
-    const res = await client.get<League[]>(leaguesUrl(), { validate: isLeagues })
-    const leagues = Array.isArray(res.body)
-      ? res.body.filter((l) => l && typeof l.id === 'string').map((l) => ({ id: l.id, name: l.name ?? l.id }))
-      : []
-    return { leagues, fetchedAt: new Date(res.fetchedAt).toISOString(), stale: res.stale, error: res.error }
-  })
+  ipcMain.handle(IPC.getLeagues, (): Promise<LeaguesResult> => getLeaguesResult(client))
 
   ipcMain.handle(IPC.getSettings, () => settings.get())
   ipcMain.handle(IPC.updateSettings, (_e, patch: unknown) => settings.update(patch))
@@ -42,6 +43,12 @@ export function registerIpc({ app, onRendered }: IpcDeps): void {
     const env = loadEnvironments(environmentsFile).environments.find((e) => e.id === req.envId)
     if (!env) throw new Error(`Unknown environment "${req.envId}"`)
     return resolveEnvironmentData(client, env, req.league, req.force === true)
+  })
+
+  ipcMain.handle(IPC.readEnvironmentsText, () => readEnvironmentsText(environmentsFile))
+  ipcMain.handle(IPC.saveEnvironmentsText, (_e, text: unknown): EnvironmentsResult => {
+    if (typeof text !== 'string' || text.length > MAX_ENVIRONMENTS_TEXT) throw new Error('Invalid environments text')
+    return saveEnvironmentsText(environmentsFile, text)
   })
 
   ipcMain.handle(IPC.openEnvironmentsFile, async (): Promise<OpenEnvironmentsResult> => {

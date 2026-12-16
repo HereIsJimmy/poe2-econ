@@ -1,6 +1,7 @@
 # poe2-econ
 
-A desktop app (Electron + Vue 3) that shows **Path of Exile 2** economy prices from [poe.ninja](https://poe.ninja)
+A desktop app (Electron + Vue 3), also deployable as a web app on Cloudflare (see
+[Web version (Cloudflare)](#web-version-cloudflare)), that shows **Path of Exile 2** economy prices from [poe.ninja](https://poe.ninja)
 grouped into **environments**: game mechanics such as Expedition. The idea is to know at a glance what is worth
 looting while playing a given mechanic.
 
@@ -18,9 +19,11 @@ npm install
 npm run dev        # development with HMR
 npm run build      # production build into ./out
 npm run start      # run the production build (electron-vite preview)
-npm run typecheck  # vue-tsc (renderer) + tsc (main/preload/shared/tests)
+npm run typecheck  # vue-tsc (renderer) + tsc (main/preload/shared/tests) + tsc (worker)
 npm test           # vitest (no network access)
 ```
+
+The web version has its own scripts (`dev:web`, `build:web`, `deploy:web`), see below.
 
 Packaging/installers are not set up yet.
 
@@ -33,10 +36,13 @@ Test/debug environment variables:
 ## Layout
 
 ```
-src/main      Electron main process: window, IPC, poe.ninja client (all HTTP lives here), settings, environments
+src/main      Electron main process: window, IPC, settings, environments, disk cache store (all poe.ninja HTTP lives here)
 src/preload   contextBridge -> window.api (typed by src/shared/ipc.ts)
-src/renderer  Vue 3 + Pinia UI (never calls poe.ninja; it only loads item images)
-src/shared    types, category catalog, built-in environments, pure resolve logic (used by main and renderer)
+src/renderer  Vue 3 + Pinia UI (never calls poe.ninja; it only loads item images). src/renderer/src/api picks
+              window.api (Electron) or the HTTP + localStorage adapter (web)
+src/worker    Cloudflare Worker (/api/*) and the NinjaProxy Durable Object (web version)
+src/shared    types, category catalog, built-in environments, pure resolve logic, the poe.ninja client
+              (storage-agnostic), User-Agent and resolve service (used by main, worker and renderer)
 tests         Vitest tests and API fixtures captured from the real API
 ```
 
@@ -52,7 +58,8 @@ Data comes from the poe.ninja PoE2 economy API, which is officially allowed for 
 Rules the app follows (please keep them when changing the code):
 
 - `league` is the league **id** (for example `Conquerors of Wraeclast`), never a slug; a slug silently returns no lines.
-- There are no CORS headers, so **all HTTP happens in the main process**.
+- There are no CORS headers, so **all HTTP happens in the main process** (desktop) or in the Durable Object (web);
+  the browser never calls poe.ninja.
 - Data refreshes about hourly and poe.ninja blocks clients that poll too fast. Responses are cached in memory and on
   disk (`<userData>/ninja-cache`) for 30 minutes (6 h for the league list). ETags are honoured (`If-None-Match`, 304).
   A manual refresh within 5 minutes of the last fetch is served from the cache. Requests are deduplicated per URL, at
@@ -67,7 +74,8 @@ is 1.
 
 ## Settings
 
-Stored in `<userData>/settings.json` (on Windows `%APPDATA%\poe2-econ`).
+Stored in `<userData>/settings.json` (on Windows `%APPDATA%\poe2-econ`); in the web version, in localStorage
+(`poe2-econ:settings`).
 
 | field             | default      | meaning                                                         |
 | ----------------- | ------------ | --------------------------------------------------------------- |
@@ -77,16 +85,18 @@ Stored in `<userData>/settings.json` (on Windows `%APPDATA%\poe2-econ`).
 | `lootCurrency`    | `"exalted"`  | `exalted`, `divine` or `chaos`; independent of `displayCurrency` |
 | `minVolume`       | `1`          | primary currency traded per hour; exchange rows below are dimmed |
 | `minListings`     | `5`          | stash rows with fewer listings are dimmed                       |
-| `contact`         | `""`         | optional contact appended to the User-Agent                     |
+| `contact`         | `""`         | optional contact appended to the User-Agent (desktop only)      |
 
 ## Environments
 
 An environment is a named set of sources; each source is a poe.ninja category, optionally narrowed with matchers.
 The built-in ones live in `src/shared/environments.ts` (currently Expedition). Add your own, or override a built-in
-one, in `<userData>/environments.json`. The sidebar button **Edit environments.json** creates the file with a
-commented example if it does not exist and opens it; **Reload** re-reads it. The file is a JSON array and may contain
-`//` and `/* */` comments. Entries with the same `id` as a built-in override it; invalid entries are skipped with a
-warning in the console.
+one, in `<userData>/environments.json`. The sidebar button **Edit environments** opens an in-app editor (a textarea
+with the JSON text, **Save**, and the warnings shown inline); on the desktop app it also has **Open in external
+editor**, and **Reload** re-reads the file after an external edit. The file is created with a commented example the
+first time. It is a JSON array and may contain `//` and `/* */` comments, a BOM and trailing commas. Entries with the
+same `id` as a built-in override it; invalid entries are skipped with a warning. On the web version the same text is
+kept in the browser's localStorage instead of a file.
 
 ```ts
 interface Environment { id: string; name: string; description?: string; sources: EnvironmentSource[] }
@@ -138,3 +148,132 @@ Known `type` values (`src/shared/categories.ts`):
   `UniqueSanctumRelics`, `UniqueTablets`, `PrecursorTablets`
 
 If one source fails to load, the others still render and the failure is listed in the error indicator.
+
+## Web version (Cloudflare)
+
+The same Vue renderer also runs as a web app on Cloudflare's free plan.
+
+```
+browser ── static assets (dist-web, free) ───────────────┐
+   │                                                     │ one Worker
+   └── /api/leagues, /api/resolve ──> Worker ──getSources──> NinjaProxy Durable Object ──> poe.ninja
+                                      (routing, limits,   (single global instance: NinjaClient +
+                                       rate limit, regex   DO storage cache, whole categories only)
+                                       matching, rows)
+```
+
+- **Static assets**: `npm run build:web` builds the renderer into `dist-web/`; the Worker serves it as a SPA and only
+  runs first for `/api/*` (static asset requests are free).
+- **Worker** (`src/worker/index.ts`, routing in `src/worker/api.ts`): `GET /api/leagues` and
+  `POST /api/resolve` with `{ league, environment, force? }`. It validates the body (max 32 KB, the shared environment
+  validation, at most 25 sources, regex/list caps), rejects cross-origin requests, and answers JSON with
+  `cache-control: no-store`. A resolve makes **exactly one** Durable Object call (`getSources`); the leagues list is
+  cached in the Worker for 5 minutes, so most `/api/leagues` calls do not reach the Durable Object at all.
+- **User matchers run in the Worker, never in the Durable Object.** The environment's `include`/`exclude` regexes are
+  user input. The Durable Object only receives `{ kind, type }` pairs and returns a slim projection of each whole
+  overview (only the fields resolve reads); the Worker then resolves the rows, so a hostile regex can only burn its
+  own request's CPU budget instead of freezing the one global Durable Object for everybody. As defense in depth the
+  Worker also refuses (400) regexes that can backtrack catastrophically: nested or alternated repeats such as
+  `(a+)+` or `(\w|\w)+!`, more than 3 variable-width quantifiers of any kind (`?`, `*`, `+`, `{n,m}`: `\w?` repeated
+  30 times is exponential too), more than 2 unbounded repeats (`.*.*.*`), `{n,m}` with an upper bound over 10, `{n,}`
+  inside a group, backreferences, lookarounds, over 200 characters, or more than 20 regexes per environment. The
+  in-app editor applies the same checks (plus the 32 KB request size) and shows them as warnings when you save (the
+  offending environment is skipped).
+- **NinjaProxy Durable Object** (`src/worker/ninjaProxy.ts`, logic in `src/worker/proxyCore.ts`): one global
+  instance (`idFromName('global')`) that owns the same `NinjaClient` the desktop app uses (TTL, ETags, back-off,
+  in-flight dedupe), backed by the Durable Object's storage. It validates the league against its own cached league
+  list. Differences from the desktop app: the force floor is **15 minutes** (a URL fetched in the last 15 minutes is
+  never fetched again, whoever sends `force: true`), and it caches only the **slim projection** of each overview (the
+  client's `transform` runs before anything reaches memory or storage). Memory is capped at 160 entries (24
+  categories x 6 leagues + the league list = 145 URLs); one league's 24 categories are about 612 KB of slim JSON
+  (measured), so the whole working set is roughly 4 MB of JSON, on the order of 10 MB as JS objects, far below a
+  Durable Object's 128 MB. Storage keys carry a version prefix (`v2:`), so rows written by an older format are never
+  read. A 304 revalidation only rewrites a small metadata row (`v2:meta:<url>`), not the body (`v2:body:<url>`); the
+  body row repeats the etag so a meta/body pair that does not belong together is treated as missing.
+- A web response carries at most 500 rows (the most valuable ones) and 7-day sparklines for the top 250, so an
+  environment with every category stays within the Worker's 10 ms CPU budget. Whenever sparklines or rows are dropped
+  the response says so (a notice under the table), and it includes the per-category totals counted before the cut so
+  the category chips show real numbers. The desktop app is never capped.
+
+Why this shape: the free plan gives 10 ms CPU per Worker request and 100k requests/day; the Cache API is only
+documented to work on custom domains, not `*.workers.dev`, so it cannot be relied on; and poe.ninja asks distributed
+apps to go through their own backend, so all users must share **one** polite client with one cache. A single
+SQLite-backed Durable Object (the only kind on the free plan, `new_sqlite_classes` migration) gives exactly that.
+
+Measured locally in Node for an environment with all 24 categories (about 1450 rows, 612 KB of slim data from the
+Durable Object): Worker-side cost (deserialize + resolve + serialize) is about 6.5 ms cold and 3.9 ms warm; a typical
+5-source environment such as Expedition costs about 2 ms cold and 0.4 ms warm.
+
+### Rate limiting
+
+Each client (by `CF-Connecting-IP`) may make 30 `/api/resolve` and 60 `/api/leagues` requests per minute; beyond that
+the Worker answers `429` with `Retry-After`. IPv6 clients are keyed by their /64 prefix (IPv4 by the full address).
+A `league` that poe.ninja does not list (checked against the Worker's 5-minute league cache) is rejected before any
+Durable Object data call, so garbage leagues do not use up Durable Object quota. This is a **best-effort per-isolate limiter** (kept in the memory of one
+Worker isolate): every isolate and Cloudflare location counts on its own and a recycled isolate forgets its counters.
+The Cloudflare Workers Rate Limiting binding (`ratelimits` in the wrangler config) was considered, but its
+documentation does not say it is available on the Free plan, and it is per-location and approximate as well. The real
+protection of poe.ninja is the Durable Object cache and force floor, not this limiter.
+
+### Local development
+
+```sh
+cp .dev.vars.example .dev.vars   # then edit it (gitignored)
+npm run dev:web                  # Vite + the Worker and Durable Object in workerd, with HMR, on http://localhost:5180
+```
+
+`.dev.vars` needs either `NINJA_CONTACT=<your contact>` or, for local work only, `ALLOW_MISSING_CONTACT=true`.
+`npm run build:web` only builds the renderer; wrangler bundles the Worker. After changing `wrangler.jsonc`, run
+`npm run cf-typegen` to refresh `worker-configuration.d.ts` (committed; generate it without a `.dev.vars` present so
+local variables do not leak into it).
+
+### The poe.ninja contact is a secret
+
+The User-Agent sent to poe.ninja is `poe2-econ/<version> (web app proxy); contact: <NINJA_CONTACT>`. Set
+`NINJA_CONTACT` as a **secret** (`npx wrangler secret put NINJA_CONTACT`, or a secret in the dashboard), never in
+`wrangler.jsonc`:
+
+- Secrets survive deploys. A plain dashboard variable would be overwritten by the next `wrangler deploy`, because
+  Wrangler treats the config file as the source of truth (`keep_vars: true` is set in `wrangler.jsonc` to keep
+  dashboard variables, but a secret is still the right place).
+- If `NINJA_CONTACT` is empty, the Durable Object **refuses to fetch from poe.ninja** with the error
+  "NINJA_CONTACT is not configured" (logged once) instead of silently sending an anonymous User-Agent. Data that is
+  already cached is still served. Placeholder contacts count as missing: `you@example.com`, and anything on
+  `example.com`/`example.org`/`example.net` or ending in `.example`, `.test` or `.invalid`. Only
+  `ALLOW_MISSING_CONTACT=true` (put it in `.dev.vars`, never in production) turns the refusal into a warning, for local
+  development. It is only honored when there is no usable contact, and every Durable Object construction logs an
+  error saying so, so it cannot go unnoticed in production.
+- The contact is server configuration, so the Settings panel does not show it on the web.
+
+### Deploy, option A: from your machine (do this first)
+
+```sh
+npx wrangler login
+npx wrangler secret put NINJA_CONTACT   # e-mail, Discord or site; appended to the poe.ninja User-Agent
+npm run deploy:web                      # build:web + wrangler deploy
+```
+
+The very first deploy must be `wrangler deploy` (it creates the Worker, applies the `v1` Durable Object migration
+and creates the namespace). Cloudflare's docs say pending Durable Object migrations are applied with
+`wrangler deploy`, not by uploading a version, so do not rely on a Git-triggered build or `wrangler versions upload`
+for the first one. If `wrangler secret put` complains that the Worker does not exist yet, deploy once and then set the
+secret.
+
+### Deploy, option B: Workers Builds (Git integration)
+
+Connect the GitHub repository `HereIsJimmy/poe2-econ` to the Worker `poe2-econ` in the Cloudflare dashboard
+(Workers & Pages, Settings, Builds), **after** the first deploy of option A:
+
+- Root directory: `/`
+- Build command: `npm run build:web`
+- Deploy command: `npx wrangler deploy`
+- Build variable: `ELECTRON_SKIP_BINARY_DOWNLOAD=1` (the repo depends on Electron; the build does not need its binary)
+- Production branch: `main`. Pushes to `main` deploy to production.
+- **Non-production branches: turn off preview builds** (Settings, Build, Branch control, "Enable Preview Builds").
+  Cloudflare's docs say version URLs (`wrangler versions upload`) are not generated for Workers that implement a
+  Durable Object, and that pending Durable Object migrations are applied by `wrangler deploy`. The newer Worker
+  Previews (`npx wrangler preview`, which Workers Builds runs by default for other branches) do work with Durable
+  Objects, but each Preview gets its own Durable Object namespace and does not inherit production secrets: it would be
+  a second, separate poe.ninja client without `NINJA_CONTACT` (so it would refuse to fetch). If you want previews
+  anyway, give each Preview its own `NINJA_CONTACT` secret, and remember that every Preview is another client for
+  poe.ninja.

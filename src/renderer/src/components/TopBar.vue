@@ -22,7 +22,8 @@ const updatedText = computed(() => {
   return `updated ${h} h ${mins % 60} min ago`
 })
 
-const issues = computed(() => store.resolved?.errors ?? [])
+// Row-cap notices (source 'limit') are informational and shown as a banner in the table, not as errors.
+const issues = computed(() => (store.resolved?.errors ?? []).filter((e) => e.source !== 'limit'))
 const issueTitle = computed(() =>
   issues.value.map((e) => `${e.source}: ${e.message}`).join('\n')
 )

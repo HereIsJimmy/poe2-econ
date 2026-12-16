@@ -1,5 +1,5 @@
 import { findCategory } from './categories'
-import type { Environment, EnvironmentSource, ItemMatcher } from './types'
+import type { Environment, EnvironmentSource, EnvironmentsResult, ItemMatcher } from './types'
 
 export const BUILTIN_ENVIRONMENTS: Environment[] = [
   {
@@ -213,4 +213,25 @@ export function mergeEnvironments(builtins: Environment[], user: Environment[]):
     merged.push(u)
   }
   return merged
+}
+
+/**
+ * Built-ins merged with the user's environments text; problems are returned as warnings (nothing throws).
+ * `check` may return reasons to refuse a user entry (e.g. server-side limits): it is skipped with a warning.
+ */
+export function environmentsFromText(
+  text: string,
+  builtins: Environment[] = BUILTIN_ENVIRONMENTS,
+  check?: (env: Environment) => string[]
+): EnvironmentsResult {
+  const warnings: string[] = []
+  let user = parseUserEnvironments(text, (m) => warnings.push(m))
+  if (check) {
+    user = user.filter((env) => {
+      const problems = check(env)
+      for (const p of problems) warnings.push(`environment "${env.id}" skipped: ${p}`)
+      return problems.length === 0
+    })
+  }
+  return { environments: mergeEnvironments(builtins, user), warnings }
 }

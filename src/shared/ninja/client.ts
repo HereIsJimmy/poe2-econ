@@ -1,10 +1,6 @@
-import { createHash } from 'node:crypto'
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
-
 export const DEFAULT_TTL_MS = 30 * 60 * 1000
 export const LEAGUES_TTL_MS = 6 * 60 * 60 * 1000
-/** A forced refresh never hits the network when the cache is younger than this (politeness floor). */
+/** Default: a forced refresh never hits the network when the cache is younger than this (politeness floor). */
 export const FORCE_FLOOR_MS = 5 * 60 * 1000
 export const REQUEST_TIMEOUT_MS = 15_000
 /** After a failed request, the same URL is not requested again for this long. */
@@ -20,6 +16,26 @@ export interface CacheEntry {
   body: unknown
 }
 
+/** Where the client persists responses. Implementations decide how (disk, Durable Object storage, ...). */
+export interface CacheStore {
+  /** Returns the stored entry for `url`, or null when missing or unusable. */
+  read(url: string): Promise<CacheEntry | null>
+  write(entry: CacheEntry): Promise<void>
+  /**
+   * Optional cheap path for a 304 revalidation: only `fetchedAt` changed, the body and etag did not.
+   * Stores that keep the body apart from the metadata implement it to avoid rewriting the body. `etag` is the etag
+   * the caller revalidated; a store whose current entry has another etag must leave it alone.
+   */
+  touch?(url: string, fetchedAt: number, etag: string | null): Promise<void>
+}
+
+/** True when `v` is a usable cache entry for `url` (guards against corrupt or mismatched stored values). */
+export function isCacheEntryFor(v: unknown, url: string): v is CacheEntry {
+  if (typeof v !== 'object' || v === null) return false
+  const e = v as Partial<CacheEntry>
+  return e.url === url && typeof e.fetchedAt === 'number' && Number.isFinite(e.fetchedAt) && 'body' in e
+}
+
 export interface NinjaResult<T = unknown> {
   body: T
   /** Epoch ms of the last successful fetch or 304 revalidation. */
@@ -33,18 +49,30 @@ export interface GetOptions {
   force?: boolean
   /** Overrides the default TTL for this URL. */
   ttlMs?: number
-  /** A 200 body failing this check is not cached and counts as a failed request. */
+  /** A 200 body failing this check is not cached and counts as a failed request. It runs on the raw body. */
   validate?: (body: unknown) => boolean
+  /**
+   * Replaces a validated 200 body (for example with a slim projection) BEFORE it goes into memory and the store,
+   * so only the transformed body is ever kept. Bodies already cached are not transformed again.
+   */
+  transform?: (body: unknown) => unknown
 }
 
 export interface NinjaClientOptions {
-  cacheDir: string
+  store: CacheStore
   /** Called per request so a changed contact setting applies immediately. */
   userAgent: () => string
   fetchImpl?: typeof fetch
   now?: () => number
   timeoutMs?: number
   failureBackoffMs?: number
+  /** Overrides FORCE_FLOOR_MS. */
+  forceFloorMs?: number
+  /**
+   * Caps the in-memory layer (least recently used entries are dropped; the store stays the source of truth).
+   * Unlimited when omitted.
+   */
+  maxMemoryEntries?: number
 }
 
 interface RawResponse {
@@ -75,12 +103,14 @@ function parseRetryAfter(value: string | null, now: number): number | undefined 
 }
 
 export class NinjaClient {
-  private readonly cacheDir: string
+  private readonly store: CacheStore
   private readonly userAgent: () => string
   private readonly fetchImpl: typeof fetch
   private readonly now: () => number
   private readonly timeoutMs: number
   private readonly failureBackoffMs: number
+  private readonly forceFloorMs: number
+  private readonly maxMemoryEntries: number
   private readonly memory = new Map<string, CacheEntry>()
   private readonly inflight = new Map<string, Promise<NinjaResult>>()
   private readonly failures = new Map<string, { until: number; error: string }>()
@@ -88,12 +118,14 @@ export class NinjaClient {
   private readonly waiting: Array<() => void> = []
 
   constructor(opts: NinjaClientOptions) {
-    this.cacheDir = opts.cacheDir
+    this.store = opts.store
     this.userAgent = opts.userAgent
     this.fetchImpl = opts.fetchImpl ?? ((...args) => fetch(...args))
     this.now = opts.now ?? Date.now
     this.timeoutMs = opts.timeoutMs ?? REQUEST_TIMEOUT_MS
     this.failureBackoffMs = opts.failureBackoffMs ?? FAILURE_BACKOFF_MS
+    this.forceFloorMs = opts.forceFloorMs ?? FORCE_FLOOR_MS
+    this.maxMemoryEntries = Math.max(1, opts.maxMemoryEntries ?? Infinity)
   }
 
   get<T = unknown>(url: string, opts: GetOptions = {}): Promise<NinjaResult<T>> {
@@ -130,7 +162,7 @@ export class NinjaClient {
       // A negative age (fetchedAt in the future) counts as expired.
       const age = this.now() - entry.fetchedAt
       if (!opts.force && age >= 0 && age < this.ttlFor(url, opts)) return cached(false)
-      if (opts.force && age >= 0 && age < FORCE_FLOOR_MS) return cached(false)
+      if (opts.force && age >= 0 && age < this.forceFloorMs) return cached(false)
     }
 
     const failure = this.failures.get(url)
@@ -144,7 +176,7 @@ export class NinjaClient {
       if (res.status === 304 && entry) {
         this.failures.delete(url)
         const refreshed: CacheEntry = { ...entry, fetchedAt: this.now() }
-        await this.writeEntry(refreshed)
+        await this.touchEntry(refreshed)
         return { body: refreshed.body, fetchedAt: refreshed.fetchedAt, fromCache: true, stale: false }
       }
       if (!res.ok) {
@@ -153,10 +185,11 @@ export class NinjaClient {
         throw new HttpError(`HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ''}`, retryAfterMs)
       }
       if (opts.validate && !opts.validate(res.body)) throw new Error('Unexpected response shape from poe.ninja')
+      const body = opts.transform ? opts.transform(res.body) : res.body
       this.failures.delete(url)
-      const fresh: CacheEntry = { url, etag: res.etag, fetchedAt: this.now(), body: res.body }
+      const fresh: CacheEntry = { url, etag: res.etag, fetchedAt: this.now(), body }
       await this.writeEntry(fresh)
-      return { body: res.body, fetchedAt: fresh.fetchedAt, fromCache: false, stale: false }
+      return { body, fetchedAt: fresh.fetchedAt, fromCache: false, stale: false }
     } catch (e) {
       const message = errorMessage(e)
       const window = Math.min(
@@ -218,35 +251,52 @@ export class NinjaClient {
     else this.active--
   }
 
-  private cachePath(url: string): string {
-    return join(this.cacheDir, `${createHash('sha1').update(url).digest('hex')}.json`)
+  private remember(entry: CacheEntry): void {
+    // Re-inserting moves the entry to the most recently used end of the Map.
+    this.memory.delete(entry.url)
+    this.memory.set(entry.url, entry)
+    while (this.memory.size > this.maxMemoryEntries) {
+      const oldest = this.memory.keys().next().value
+      if (oldest === undefined) break
+      this.memory.delete(oldest)
+    }
   }
 
   private async readEntry(url: string): Promise<CacheEntry | null> {
     const mem = this.memory.get(url)
-    if (mem) return mem
+    if (mem) {
+      this.remember(mem)
+      return mem
+    }
     try {
-      const parsed = JSON.parse(await readFile(this.cachePath(url), 'utf8')) as CacheEntry
-      if (parsed && parsed.url === url && Number.isFinite(parsed.fetchedAt) && 'body' in parsed) {
-        this.memory.set(url, parsed)
-        return parsed
+      const stored = await this.store.read(url)
+      if (isCacheEntryFor(stored, url)) {
+        this.remember(stored)
+        return stored
       }
     } catch {
-      /* no usable disk cache */
+      /* no usable stored entry */
     }
     return null
   }
 
   private async writeEntry(entry: CacheEntry): Promise<void> {
-    this.memory.set(entry.url, entry)
+    this.remember(entry)
     try {
-      await mkdir(this.cacheDir, { recursive: true })
-      const file = this.cachePath(entry.url)
-      const tmp = `${file}.tmp`
-      await writeFile(tmp, JSON.stringify(entry))
-      await rename(tmp, file)
+      await this.store.write(entry)
     } catch (e) {
       console.warn(`[ninja] could not write cache: ${errorMessage(e)}`)
+    }
+  }
+
+  /** A 304: only the timestamp changed. Uses the store's cheap `touch` when it has one. */
+  private async touchEntry(entry: CacheEntry): Promise<void> {
+    if (!this.store.touch) return this.writeEntry(entry)
+    this.remember(entry)
+    try {
+      await this.store.touch(entry.url, entry.fetchedAt, entry.etag)
+    } catch (e) {
+      console.warn(`[ninja] could not touch cache: ${errorMessage(e)}`)
     }
   }
 }

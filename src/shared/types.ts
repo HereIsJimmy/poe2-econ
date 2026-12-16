@@ -175,6 +175,8 @@ export interface ResolvedEnvironment {
   /** True when any source was served from a stale cache after a failed refresh. */
   stale: boolean
   errors: SourceError[]
+  /** Web version only: rows per category label counted before the response was capped (see capResolved). */
+  categoryTotals?: Record<string, number>
 }
 
 export interface ResolveRequest {

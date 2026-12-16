@@ -1,0 +1,10 @@
+# Copy to .dev.vars (gitignored) for local `npm run dev:web`.
+# In production NINJA_CONTACT must be a secret: `npx wrangler secret put NINJA_CONTACT`.
+
+# Contact appended to the User-Agent sent to poe.ninja (e-mail, Discord or site). Replace the placeholder:
+# placeholder contacts (you@example.com, example.com/.org/.net, .example/.test/.invalid) count as missing.
+NINJA_CONTACT=you@example.com
+
+# Local development only: lets the proxy fetch without NINJA_CONTACT (it logs a warning). Never set this in
+# production, where a missing NINJA_CONTACT makes the proxy refuse to contact poe.ninja.
+# ALLOW_MISSING_CONTACT=true
