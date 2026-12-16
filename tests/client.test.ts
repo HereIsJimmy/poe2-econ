@@ -1,10 +1,7 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { createHash } from 'node:crypto'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FORCE_FLOOR_MS, NinjaClient, DEFAULT_TTL_MS, LEAGUES_TTL_MS, MAX_BACKOFF_MS } from '../src/main/ninja/client'
-import { userAgentFor } from '../src/main/userAgent'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { FORCE_FLOOR_MS, NinjaClient, DEFAULT_TTL_MS, LEAGUES_TTL_MS, MAX_BACKOFF_MS } from '@shared/ninja/client'
+import { userAgentFor } from '@shared/userAgent'
+import { MemoryCacheStore, TouchingMemoryStore } from './helpers'
 
 const URL1 = 'https://poe.ninja/poe2/api/economy/exchange/current/overview?league=Test&type=Currency'
 const LEAGUES = 'https://poe.ninja/poe2/api/economy/leagues'
@@ -18,7 +15,7 @@ function jsonResponse(body: unknown, init: { status?: number; etag?: string } = 
   })
 }
 
-let dir: string
+let store: MemoryCacheStore
 let clock: number
 let calls: Call[]
 let responder: (call: Call, signal?: AbortSignal | null) => Promise<Response> | Response
@@ -29,9 +26,20 @@ const fakeFetch = (async (input: unknown, init?: RequestInit) => {
   return responder(call, init?.signal)
 }) as unknown as typeof fetch
 
-function makeClient(extra: { userAgent?: () => string; timeoutMs?: number; failureBackoffMs?: number } = {}) {
+function makeClient(
+  extra: {
+    userAgent?: () => string
+    timeoutMs?: number
+    failureBackoffMs?: number
+    forceFloorMs?: number
+    maxMemoryEntries?: number
+    store?: MemoryCacheStore
+  } = {}
+) {
   return new NinjaClient({
-    cacheDir: dir,
+    store: extra.store ?? store,
+    forceFloorMs: extra.forceFloorMs,
+    maxMemoryEntries: extra.maxMemoryEntries,
     userAgent: extra.userAgent ?? (() => 'test-agent'),
     fetchImpl: fakeFetch,
     now: () => clock,
@@ -41,13 +49,10 @@ function makeClient(extra: { userAgent?: () => string; timeoutMs?: number; failu
 }
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'poe2econ-test-'))
+  store = new MemoryCacheStore()
   clock = 1_000_000_000
   calls = []
   responder = () => jsonResponse({ v: 1 }, { etag: '"e1"' })
-})
-afterEach(async () => {
-  await rm(dir, { recursive: true, force: true })
 })
 
 describe('NinjaClient cache policy', () => {
@@ -61,12 +66,9 @@ describe('NinjaClient cache policy', () => {
     expect(calls).toHaveLength(1)
   })
 
-  it('persists to <cacheDir>/<sha1(url)>.json and reads it back in a new client', async () => {
+  it('persists to the store and reads it back in a new client', async () => {
     await makeClient().get(URL1)
-    const file = `${createHash('sha1').update(URL1).digest('hex')}.json`
-    expect(await readdir(dir)).toContain(file)
-    const stored = JSON.parse(await readFile(join(dir, file), 'utf8'))
-    expect(stored).toEqual({ url: URL1, etag: '"e1"', fetchedAt: clock, body: { v: 1 } })
+    expect(store.entries.get(URL1)).toEqual({ url: URL1, etag: '"e1"', fetchedAt: clock, body: { v: 1 } })
 
     calls = []
     const fresh = await makeClient().get(URL1)
@@ -296,7 +298,7 @@ describe('response validation', () => {
     responder = () => jsonResponse({ nope: true }, { etag: '"bad"' })
     const c = makeClient()
     await expect(c.get(URL1, { validate: isV })).rejects.toThrow(/Unexpected response shape/)
-    expect(await readdir(dir)).toEqual([])
+    expect(store.entries.size).toBe(0)
     // a later good response is stored normally
     clock += 60_001
     responder = () => jsonResponse({ v: 1 })
@@ -313,7 +315,7 @@ describe('response validation', () => {
     expect(r.error).toMatch(/Unexpected response shape/)
   })
 
-  it('ignores an invalid cached body from disk', async () => {
+  it('ignores an invalid cached body from the store', async () => {
     await makeClient().get(URL1)
     responder = () => jsonResponse({ v: 2 })
     const r = await makeClient().get(URL1, { validate: (b) => (b as { v: number }).v === 2 })
@@ -336,9 +338,8 @@ describe('clock and disk cache robustness', () => {
     expect(calls).toHaveLength(3)
   })
 
-  it('ignores a disk entry with a non-finite fetchedAt', async () => {
-    const file = join(dir, `${createHash('sha1').update(URL1).digest('hex')}.json`)
-    await writeFile(file, JSON.stringify({ url: URL1, etag: null, fetchedAt: 'yesterday', body: { v: 0 } }))
+  it('ignores a stored entry with a non-finite fetchedAt', async () => {
+    store.entries.set(URL1, { url: URL1, etag: null, fetchedAt: 'yesterday' as unknown as number, body: { v: 0 } })
     const r = await makeClient().get(URL1)
     expect(r).toMatchObject({ body: { v: 1 }, fromCache: false })
   })
@@ -359,7 +360,7 @@ describe('clock and disk cache robustness', () => {
 
   it('tolerates fakes whose non-OK response has no body', async () => {
     const fake = (async () => ({ status: 500, ok: false, statusText: '', headers: new Headers() })) as unknown as typeof fetch
-    const c = new NinjaClient({ cacheDir: dir, userAgent: () => 'x', fetchImpl: fake, now: () => clock })
+    const c = new NinjaClient({ store, userAgent: () => 'x', fetchImpl: fake, now: () => clock })
     await expect(c.get(URL1)).rejects.toThrow(/HTTP 500/)
   })
 })
@@ -382,5 +383,100 @@ describe('limiter slot leaks', () => {
     const later = await Promise.all([6, 7, 8, 9].map((i) => c.get(`${URL1}&g=${i}`)))
     expect(later).toHaveLength(4)
     expect(calls).toHaveLength(9)
+  })
+})
+
+describe('force floor option', () => {
+  it('uses the configured floor instead of 5 minutes, with no request and no write inside it', async () => {
+    const floor = 15 * 60_000
+    const c = makeClient({ forceFloorMs: floor })
+    await c.get(URL1)
+    expect(store.writes).toHaveLength(1)
+    clock += FORCE_FLOOR_MS + 1 // past the default floor, inside the configured one
+    const r = await c.get(URL1, { force: true })
+    expect(r.fromCache).toBe(true)
+    expect(calls).toHaveLength(1)
+    expect(store.writes).toHaveLength(1)
+    clock = 1_000_000_000 + floor + 1
+    responder = () => new Response(null, { status: 304 })
+    await c.get(URL1, { force: true })
+    expect(calls).toHaveLength(2)
+  })
+})
+
+describe('304 revalidation and the store', () => {
+  it('calls touch() instead of rewriting the body when the store supports it', async () => {
+    const touching = new TouchingMemoryStore()
+    const c = makeClient({ store: touching })
+    await c.get(URL1)
+    expect(touching.writes).toHaveLength(1)
+    clock += DEFAULT_TTL_MS + 1
+    responder = () => new Response(null, { status: 304 })
+    const r = await c.get(URL1)
+    expect(r).toMatchObject({ body: { v: 1 }, fromCache: true, stale: false, fetchedAt: clock })
+    expect(touching.writes).toHaveLength(1) // not written again
+    expect(touching.touches).toEqual([URL1])
+    expect(touching.entries.get(URL1)?.fetchedAt).toBe(clock)
+    // and the touched timestamp is what a fresh client sees
+    const fresh = await makeClient({ store: touching }).get(URL1)
+    expect(fresh).toMatchObject({ fromCache: true, fetchedAt: clock })
+    expect(calls).toHaveLength(2)
+  })
+
+  it('falls back to a full write when the store has no touch()', async () => {
+    const c = makeClient()
+    await c.get(URL1)
+    clock += DEFAULT_TTL_MS + 1
+    responder = () => new Response(null, { status: 304 })
+    await c.get(URL1)
+    expect(store.writes).toEqual([URL1, URL1])
+  })
+
+  it('survives a failing touch()', async () => {
+    const touching = new TouchingMemoryStore()
+    touching.touch = async () => {
+      throw new Error('disk full')
+    }
+    const c = makeClient({ store: touching })
+    await c.get(URL1)
+    clock += DEFAULT_TTL_MS + 1
+    responder = () => new Response(null, { status: 304 })
+    await expect(c.get(URL1)).resolves.toMatchObject({ fromCache: true, stale: false })
+    await expect(c.get(URL1)).resolves.toMatchObject({ fromCache: true }) // memory has the new timestamp
+    expect(calls).toHaveLength(2)
+  })
+})
+
+describe('memory layer cap', () => {
+  const urlN = (n: number) => `${URL1}&n=${n}`
+
+  it('evicts the least recently used entries and falls back to the store', async () => {
+    const c = makeClient({ maxMemoryEntries: 2 })
+    await c.get(urlN(1))
+    await c.get(urlN(2))
+    await c.get(urlN(1)) // 1 is now more recent than 2
+    await c.get(urlN(3)) // evicts 2
+    expect(calls).toHaveLength(3)
+    // 2 left memory but the store still has it: no request
+    const again = await c.get(urlN(2))
+    expect(again).toMatchObject({ fromCache: true, stale: false })
+    expect(calls).toHaveLength(3)
+    // proof that it came from the store, not memory
+    const reads: string[] = []
+    const original = store.read.bind(store)
+    store.read = async (u) => (reads.push(u), original(u))
+    await c.get(urlN(1)) // was evicted by the read of 2 (cap 2: now holds 3 and 2)
+    expect(reads).toContain(urlN(1))
+    expect(calls).toHaveLength(3)
+  })
+
+  it('keeps serving a stale entry after eviction when the refresh fails', async () => {
+    const c = makeClient({ maxMemoryEntries: 1 })
+    await c.get(urlN(1))
+    await c.get(urlN(2))
+    clock += DEFAULT_TTL_MS + 1
+    responder = () => new Response('', { status: 503 })
+    const r = await c.get(urlN(1))
+    expect(r).toMatchObject({ stale: true, body: { v: 1 } })
   })
 })

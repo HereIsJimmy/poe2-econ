@@ -1,14 +1,17 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import { useAppStore } from '../stores/app'
+import EnvironmentsEditor from './EnvironmentsEditor.vue'
 
 const store = useAppStore()
+const editing = ref(false)
 </script>
 
 <template>
   <aside class="side">
     <h2>Environments</h2>
     <div v-if="store.environmentWarnings.length" class="warnings" role="alert">
-      <strong>environments.json problems</strong>
+      <strong>environments problems</strong>
       <div v-for="(w, i) in store.environmentWarnings" :key="i">{{ w }}</div>
     </div>
     <ul>
@@ -24,9 +27,16 @@ const store = useAppStore()
       </li>
     </ul>
     <div class="foot">
-      <button @click="store.openEnvironmentsFile()">Edit environments.json</button>
-      <button title="Re-read environments.json" @click="store.reloadEnvironments()">Reload</button>
+      <button @click="editing = true">Edit environments</button>
+      <button
+        v-if="store.platform === 'electron'"
+        title="Re-read environments.json"
+        @click="store.reloadEnvironments()"
+      >
+        Reload
+      </button>
     </div>
+    <EnvironmentsEditor v-if="editing" @close="editing = false" />
   </aside>
 </template>
 

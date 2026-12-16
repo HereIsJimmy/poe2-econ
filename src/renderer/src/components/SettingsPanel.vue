@@ -14,7 +14,8 @@ async function save(): Promise<void> {
   error.value = await store.updateSettings({
     minVolume: Number(minVolume.value) || 0,
     minListings: Number(minListings.value) || 0,
-    contact: contact.value
+    // On the web the contact is server configuration, so it is not part of the patch.
+    ...(store.platform === 'electron' ? { contact: contact.value } : {})
   })
   if (!error.value) emit('close')
 }
@@ -30,7 +31,7 @@ async function save(): Promise<void> {
       Min listings (stash items)
       <input v-model.number="minListings" type="number" min="0" step="1" />
     </label>
-    <label>
+    <label v-if="store.platform === 'electron'">
       Contact for the poe.ninja User-Agent (optional)
       <input v-model="contact" type="text" maxlength="200" placeholder="e-mail, Discord or site" />
     </label>

@@ -1,7 +1,8 @@
 import { computed, nextTick, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { DEFAULT_SETTINGS } from '@shared/settings'
-import type { Environment, League, ResolvedEnvironment, Settings } from '@shared/types'
+import { api } from '../api'
+import type { Environment, EnvironmentsResult, League, ResolvedEnvironment, Settings } from '@shared/types'
 
 /** Electron wraps errors thrown in IPC handlers; show only the original message. */
 function messageOf(e: unknown): string {
@@ -20,6 +21,7 @@ export const useAppStore = defineStore('app', () => {
   const loading = ref(false)
   const error = ref<string | null>(null)
   const initialized = ref(false)
+  const platform = api.platform
   let requestSeq = 0
 
   const selectedEnv = computed(() => environments.value.find((e) => e.id === selectedEnvId.value) ?? null)
@@ -32,7 +34,7 @@ export const useAppStore = defineStore('app', () => {
     loading.value = true
     error.value = null
     try {
-      const res = await window.api.resolveEnvironment({ envId, league: lg, force })
+      const res = await api.resolveEnvironment({ envId, league: lg, force })
       if (seq !== requestSeq) return
       resolved.value = res
     } catch (e) {
@@ -48,12 +50,12 @@ export const useAppStore = defineStore('app', () => {
     loading.value = true
     error.value = null
     try {
-      const [s, envRes] = await Promise.all([window.api.getSettings(), window.api.listEnvironments()])
+      const [s, envRes] = await Promise.all([api.getSettings(), api.listEnvironments()])
       const envs = envRes.environments
       settings.value = s
       environments.value = envs
       environmentWarnings.value = envRes.warnings
-      const res = await window.api.getLeagues()
+      const res = await api.getLeagues()
       leagues.value = res.leagues
       if (!res.leagues.length) throw new Error('poe.ninja returned no leagues')
       league.value =
@@ -68,7 +70,7 @@ export const useAppStore = defineStore('app', () => {
     } finally {
       // Lets the main process take its smoke screenshot once the first environment is on screen.
       await nextTick()
-      setTimeout(() => window.api.notifyRendered(), 1500)
+      setTimeout(() => api.notifyRendered(), 1500)
     }
   }
 
@@ -87,7 +89,7 @@ export const useAppStore = defineStore('app', () => {
   /** Returns an error message when the patch was rejected (nothing is changed in that case). */
   async function updateSettings(patch: Partial<Settings>): Promise<string | null> {
     try {
-      settings.value = await window.api.updateSettings(patch)
+      settings.value = await api.updateSettings(patch)
     } catch (e) {
       return messageOf(e)
     }
@@ -100,22 +102,39 @@ export const useAppStore = defineStore('app', () => {
   }
 
   async function openEnvironmentsFile(): Promise<void> {
-    const res = await window.api.openEnvironmentsFile()
+    const res = await api.openEnvironmentsFile()
     if (res.error) error.value = `Could not open ${res.path}: ${res.error}`
   }
 
-  async function reloadEnvironments(): Promise<void> {
-    const res = await window.api.listEnvironments()
+  function applyEnvironments(res: EnvironmentsResult): void {
     environments.value = res.environments
     environmentWarnings.value = res.warnings
     if (!environments.value.some((e) => e.id === selectedEnvId.value)) {
       selectedEnvId.value = environments.value[0]?.id ?? null
       resolved.value = null
     }
+  }
+
+  async function reloadEnvironments(): Promise<void> {
+    applyEnvironments(await api.listEnvironments())
     await resolveSelected(false)
   }
 
+  async function readEnvironmentsText(): Promise<string> {
+    return api.readEnvironmentsText()
+  }
+
+  /** Saves the editor text as-is; returns the warnings found in it (rejects when it could not be saved). */
+  async function saveEnvironmentsText(text: string): Promise<string[]> {
+    const res = await api.saveEnvironmentsText(text)
+    applyEnvironments(res)
+    // The editor must not wait for the (possibly network-bound) refresh of the selected environment.
+    void resolveSelected(false)
+    return res.warnings
+  }
+
   return {
+    platform,
     leagues,
     settings,
     environments,
@@ -132,6 +151,8 @@ export const useAppStore = defineStore('app', () => {
     refresh,
     updateSettings,
     openEnvironmentsFile,
-    reloadEnvironments
+    reloadEnvironments,
+    readEnvironmentsText,
+    saveEnvironmentsText
   }
 })

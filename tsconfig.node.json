@@ -6,6 +6,7 @@
     "moduleResolution": "Bundler",
     "types": ["node"],
     "strict": true,
+    "allowImportingTsExtensions": true,
     "noEmit": true,
     "skipLibCheck": true,
     "esModuleInterop": true,
@@ -17,6 +18,8 @@
   },
   "include": [
     "electron.vite.config.ts",
+    "vite.shared.mts",
+    "vite.web.config.mts",
     "vitest.config.mts",
     "src/main/**/*.ts",
     "src/preload/**/*.ts",

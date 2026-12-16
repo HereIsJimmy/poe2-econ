@@ -12,7 +12,7 @@ import { formatNumber, formatPercent } from '@shared/format'
 import { DEFAULT_SETTINGS, validateSettingsPatch } from '@shared/settings'
 import { exchangeOverviewUrl } from '@shared/urls'
 import { isExchangeOverview, isLeagues, isStashOverview } from '@shared/validate'
-import { userAgentFor } from '../src/main/userAgent'
+import { userAgentFor } from '@shared/userAgent'
 import { exchangeFixture, fixture, stashFixture } from './helpers'
 
 describe('formatNumber', () => {
