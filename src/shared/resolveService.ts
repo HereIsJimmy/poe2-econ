@@ -25,22 +25,17 @@ export interface SourceData {
 /** Per source key (`kind:type`). */
 export type SourcesData = Record<string, SourceData>
 
-export interface FetchedSource {
-  kind: SourceKind
-  url: string
-  fetchedAt: number
-}
-
 /**
- * Fetches every distinct source through the client. `project` may replace each body (the Durable Object uses it
- * to return slim overviews). Never throws for a failed source: that source just has an `error`.
+ * Fetches every distinct source through the client. `transform` replaces each validated body before the client
+ * caches it (the Durable Object uses it to keep only slim overviews). Never throws for a failed source: that
+ * source just has an `error`.
  */
 export async function fetchSources(
   client: NinjaClient,
   league: string,
   sources: ReadonlyArray<{ kind: SourceKind; type: string }>,
   force: boolean,
-  project: (info: FetchedSource, body: Overview) => Overview = (_info, body) => body
+  transform?: (kind: SourceKind, body: Overview) => Overview
 ): Promise<SourcesData> {
   const distinct = new Map<string, { kind: SourceKind; type: string }>()
   for (const s of sources) distinct.set(sourceKey(s), s)
@@ -49,11 +44,12 @@ export async function fetchSources(
     [...distinct].map(async ([key, source]) => {
       const url = overviewUrl(source.kind, league, source.type)
       try {
-        const res = await client.get<Overview>(url, { force, validate: overviewValidator(source.kind) })
-        const data: SourceData = {
-          body: project({ kind: source.kind, url, fetchedAt: res.fetchedAt }, res.body),
-          fetchedAt: res.fetchedAt
-        }
+        const res = await client.get<Overview>(url, {
+          force,
+          validate: overviewValidator(source.kind),
+          transform: transform ? (body) => transform(source.kind, body as Overview) : undefined
+        })
+        const data: SourceData = { body: res.body, fetchedAt: res.fetchedAt }
         if (res.stale) {
           data.stale = true
           data.error = res.error ?? 'refresh failed'

@@ -14,13 +14,23 @@ const sortDir = ref<'asc' | 'desc'>('desc')
 const filter = ref('')
 const activeCats = ref<Set<string>>(new Set())
 
+// Notices about the web response being capped are informational, not failures.
+const bannerClass = computed(() =>
+  (props.resolved.stale && props.resolved.rows.length) || props.resolved.errors.every((e) => e.source === 'limit')
+    ? 'warn'
+    : 'err'
+)
+
 const core = computed(() => props.resolved.core)
 const settings = computed(() => store.settings)
 
 const categories = computed(() => {
   const counts = new Map<string, number>()
   for (const r of props.resolved.rows) counts.set(r.categoryLabel, (counts.get(r.categoryLabel) ?? 0) + 1)
-  return [...counts.entries()].map(([label, count]) => ({ label, count }))
+  // A capped web response carries the real totals; otherwise the chips count the rows that are here.
+  const totals = props.resolved.categoryTotals
+  const labels = totals ? Object.keys(totals) : [...counts.keys()]
+  return labels.map((label) => ({ label, count: totals?.[label] ?? counts.get(label) ?? 0, shown: counts.get(label) ?? 0 }))
 })
 
 // A chip can outlive its category (environment or league switch): drop it so it cannot hide every row.
@@ -105,7 +115,7 @@ function toggleCat(label: string): void {
 <template>
   <section class="wrap">
     <div v-if="store.error" class="banner err">{{ store.error }}</div>
-    <div v-if="resolved.errors.length" class="banner" :class="resolved.stale && resolved.rows.length ? 'warn' : 'err'">
+    <div v-if="resolved.errors.length" class="banner" :class="bannerClass">
       <div v-for="(e, i) in resolved.errors" :key="i">{{ e.source }}: {{ e.message }}</div>
     </div>
 
@@ -117,6 +127,7 @@ function toggleCat(label: string): void {
           :key="c.label"
           class="chip"
           :class="{ on: activeCats.has(c.label) }"
+          :title="c.shown !== c.count ? `${c.shown} of ${c.count} shown` : undefined"
           @click="toggleCat(c.label)"
         >
           {{ c.label }} <span class="n">{{ c.count }}</span>

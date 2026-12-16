@@ -1,6 +1,6 @@
 import { BUILTIN_ENVIRONMENTS, ENVIRONMENTS_FILE_TEMPLATE, environmentsFromText } from '@shared/environments'
 import type { Api } from '@shared/ipc'
-import { environmentLimitErrors } from '@shared/limits'
+import { webEnvironmentErrors } from '@shared/limits'
 import { DEFAULT_SETTINGS, validateSettingsPatch } from '@shared/settings'
 import type { EnvironmentsResult, LeaguesResult, ResolvedEnvironment, ResolveRequest, Settings } from '@shared/types'
 import type { WebResolveBody } from '@shared/webApi'
@@ -106,7 +106,7 @@ export function createWebApi(deps: WebApiDeps = {}): Api {
     // The server's limits are applied here too, so the editor shows them up front instead of at selection time.
     return text === null
       ? { environments: BUILTIN_ENVIRONMENTS, warnings: [] }
-      : environmentsFromText(text, BUILTIN_ENVIRONMENTS, environmentLimitErrors)
+      : environmentsFromText(text, BUILTIN_ENVIRONMENTS, webEnvironmentErrors)
   }
 
   return {

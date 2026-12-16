@@ -1,6 +1,7 @@
 // Limits the web version puts on user-supplied environments. They are enforced by the Worker (defense in depth:
 // matching itself also runs inside the Worker, never in the Durable Object) and shown up front in the editor.
 import type { Environment, ResolvedEnvironment } from './types'
+import { MAX_RESOLVE_BODY_BYTES } from './webApi'
 
 /** Upper bound for the number of sources of one environment accepted by the web API. */
 export const MAX_ENVIRONMENT_SOURCES = 25
@@ -10,6 +11,13 @@ export const MAX_MATCHER_LIST = 500
 export const MAX_REGEXES_PER_ENVIRONMENT = 20
 /** Unbounded repeats (`*`, `+`, `{n,}`) per regex: each one multiplies the worst-case backtracking by the input size. */
 export const MAX_UNBOUNDED_QUANTIFIERS = 2
+/**
+ * Variable-width quantifiers per regex (`?`, `*`, `+`, `{n,}`, `{n,m}` with m > n, lazy forms included). Bounded ones
+ * multiply the backtracking too (`\w?` x 30, `\w{0,99}` x 6), so every one counts toward this single budget.
+ */
+export const MAX_VARIABLE_QUANTIFIERS = 3
+/** Largest upper bound accepted in `{n,m}`. */
+export const MAX_QUANTIFIER_BOUND = 10
 
 interface Group {
   quantified: boolean // something inside is repeated (`* + ? {}`)
@@ -19,21 +27,26 @@ interface Group {
 /**
  * A conservative static check for regexes that can backtrack catastrophically. Returns the reason a pattern is
  * refused, or null. It refuses: backreferences and lookarounds, a repeated (`* + {`) group that contains a repeat
- * or an alternation (exponential: `(\w|\w)+!`, `(a+)+`, `(a?){30}`), and more than MAX_UNBOUNDED_QUANTIFIERS
- * unbounded repeats (polynomial: `.*.*.*.*!`). Plain literals, classes, anchors, `a|b` and `(?:ab)?` pass.
+ * or an alternation (exponential: `(\w|\w)+!`, `(a+)+`, `(a?){30}`), more than MAX_UNBOUNDED_QUANTIFIERS unbounded
+ * repeats (polynomial: `.*.*.*.*!`), more than MAX_VARIABLE_QUANTIFIERS variable-width quantifiers of any kind
+ * (`\w?` x 30, `\w{0,99}` x 6), `{n,m}` with m over MAX_QUANTIFIER_BOUND and `{n,}` inside a group. Plain literals,
+ * classes, anchors, `a|b`, `\d{1,3}` and `(?:ab)?` pass.
  */
 export function regexRisk(pattern: string): string | null {
   const stack: Group[] = []
   let top: Group = { quantified: false, alternation: false }
   let unbounded = 0
+  let variable = 0
   let i = 0
   const n = pattern.length
 
   /** Length of a `{n}`, `{n,}` or `{n,m}` quantifier starting at `at`, or 0 when it is a literal brace. */
-  const braceQuantifier = (at: number): { len: number; open: boolean } | null => {
+  const braceQuantifier = (at: number): { len: number; min: number; max: number | null; variable: boolean } | null => {
     const m = /^\{(\d+)(,(\d*))?\}/.exec(pattern.slice(at, at + 24))
     if (!m) return null
-    return { len: m[0].length, open: m[2] !== undefined && m[3] === '' }
+    const min = Number(m[1])
+    const max = m[2] === undefined ? min : m[3] === '' ? null : Number(m[3])
+    return { len: m[0].length, min, max, variable: max === null || max > min }
   }
 
   while (i < n) {
@@ -71,22 +84,28 @@ export function regexRisk(pattern: string): string | null {
       i++
       continue
     }
-    let repeat: 'unbounded' | 'bounded' | null = null
+    let repeat: 'unbounded' | 'bounded' | 'fixed' | null = null
     let len = 1
     if (c === '*' || c === '+') repeat = 'unbounded'
     else if (c === '?') repeat = 'bounded'
     else if (c === '{') {
       const b = braceQuantifier(i)
       if (b) {
-        repeat = b.open ? 'unbounded' : 'bounded'
         len = b.len
+        if (b.max === null) {
+          if (stack.length > 0) return 'an open-ended {n,} repeat is not allowed inside a group'
+          repeat = 'unbounded'
+        } else if (b.max > MAX_QUANTIFIER_BOUND && b.variable) {
+          return `{n,m} repeats are limited to an upper bound of ${MAX_QUANTIFIER_BOUND}`
+        } else repeat = b.variable ? 'bounded' : 'fixed'
       }
     }
     if (repeat) {
-      // A lazy or possessive suffix (`*?`) is part of the same quantifier.
-      if (pattern[i + len] === '?' && c !== '?') len++
+      // A lazy suffix (`*?`, `{1,5}?`, `??`) belongs to the same quantifier.
+      if (pattern[i + len] === '?' && repeat !== 'fixed') len++
       if (repeat === 'unbounded') unbounded++
-      top.quantified = true
+      if (repeat !== 'fixed') variable++
+      if (repeat !== 'fixed') top.quantified = true
       i += len
       continue
     }
@@ -106,6 +125,8 @@ export function regexRisk(pattern: string): string | null {
   }
   if (unbounded > MAX_UNBOUNDED_QUANTIFIERS)
     return `at most ${MAX_UNBOUNDED_QUANTIFIERS} unbounded repeats (*, +, {n,}) are allowed per regex`
+  if (variable > MAX_VARIABLE_QUANTIFIERS)
+    return `at most ${MAX_VARIABLE_QUANTIFIERS} variable-width quantifiers (?, *, +, {n,m}) are allowed per regex`
   return null
 }
 
@@ -148,17 +169,33 @@ export function environmentLimitErrors(env: unknown): string[] {
   return errors
 }
 
+/**
+ * Everything the web server would refuse about `env`, including a resolve request body over the size limit (it is
+ * measured with the longest league name the editor allows and `force` set). The in-app editor uses this one.
+ */
+export function webEnvironmentErrors(env: unknown): string[] {
+  const errors = environmentLimitErrors(env)
+  const bytes = new TextEncoder().encode(JSON.stringify({ league: 'x'.repeat(64), environment: env, force: true })).length
+  if (bytes > MAX_RESOLVE_BODY_BYTES)
+    errors.push(`its resolve request would be ${bytes} bytes, over the ${MAX_RESOLVE_BODY_BYTES} byte limit`)
+  return errors
+}
+
 /** Rows one web response may carry; beyond this the most valuable rows are kept. */
 export const MAX_RESPONSE_ROWS = 500
 /** Only this many (most valuable) rows keep their 7-day sparkline in a web response; the % change stays on all. */
 export const MAX_SPARKLINE_ROWS = 250
 
 /**
- * Keeps the Worker's CPU and the response small for huge environments (for example all 24 categories, ~1450
- * rows): the most valuable rows win. Returns the result unchanged when it is within the limits.
+ * Keeps the Worker's CPU and the response small for big environments (for example all 24 categories, ~1450 rows):
+ * the most valuable rows win and only the top rows keep their sparkline. `categoryTotals` (rows per category label,
+ * counted before any cut) lets the UI show real totals on its chips. Returns the result unchanged when it is within
+ * the limits. Only the web Worker uses it; the desktop app is never capped.
  */
 export function capResolved(r: ResolvedEnvironment): ResolvedEnvironment {
   if (r.rows.length <= MAX_SPARKLINE_ROWS) return r
+  const categoryTotals: Record<string, number> = {}
+  for (const row of r.rows) categoryTotals[row.categoryLabel] = (categoryTotals[row.categoryLabel] ?? 0) + 1
   const rows = [...r.rows].sort((a, b) => b.valuePrimary - a.valuePrimary)
   const total = rows.length
   rows.length = Math.min(rows.length, MAX_RESPONSE_ROWS)
@@ -166,9 +203,12 @@ export function capResolved(r: ResolvedEnvironment): ResolvedEnvironment {
     const { sparkline: _dropped, ...rest } = rows[i]
     rows[i] = rest
   }
-  const errors =
-    total > rows.length
-      ? [...r.errors, { source: 'limit', message: `Too many rows: showing the ${rows.length} most valuable of ${total}` }]
-      : r.errors
-  return { ...r, rows, errors }
+  const errors = [...r.errors]
+  if (total > rows.length)
+    errors.push({ source: 'limit', message: `Too many rows: showing the ${rows.length} most valuable of ${total}` })
+  errors.push({
+    source: 'limit',
+    message: `7-day sparklines are only shown for the ${MAX_SPARKLINE_ROWS} most valuable rows (the % change is kept)`
+  })
+  return { ...r, rows, errors, categoryTotals }
 }

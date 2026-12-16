@@ -416,6 +416,7 @@ describe('304 revalidation and the store', () => {
     expect(r).toMatchObject({ body: { v: 1 }, fromCache: true, stale: false, fetchedAt: clock })
     expect(touching.writes).toHaveLength(1) // not written again
     expect(touching.touches).toEqual([URL1])
+    expect(touching.touchEtags).toEqual(['"e1"']) // the etag that was revalidated
     expect(touching.entries.get(URL1)?.fetchedAt).toBe(clock)
     // and the touched timestamp is what a fresh client sees
     const fresh = await makeClient({ store: touching }).get(URL1)
@@ -478,5 +479,68 @@ describe('memory layer cap', () => {
     responder = () => new Response('', { status: 503 })
     const r = await c.get(urlN(1))
     expect(r).toMatchObject({ stale: true, body: { v: 1 } })
+  })
+})
+
+describe('transform', () => {
+  const isV = (b: unknown) => typeof b === 'object' && b !== null && 'v' in b
+  const slim = (b: unknown) => ({ slim: (b as { v: number }).v })
+
+  it('runs after validate on the raw body and before the entry reaches memory and the store', async () => {
+    const seen: unknown[] = []
+    responder = () => jsonResponse({ v: 1, big: 'x'.repeat(100) }, { etag: '"e1"' })
+    const c = makeClient()
+    const r = await c.get(URL1, {
+      validate: (b) => (seen.push(['validate', b]), isV(b)),
+      transform: (b) => (seen.push(['transform', b]), slim(b))
+    })
+    expect(r.body).toEqual({ slim: 1 })
+    expect(seen.map((s) => (s as [string, unknown])[0])).toEqual(['validate', 'transform'])
+    expect((seen[0] as [string, { big: string }])[1].big).toHaveLength(100) // validate saw the raw body
+    expect(store.entries.get(URL1)?.body).toEqual({ slim: 1 }) // the store never saw the raw one
+    // memory serves the transformed body without asking the store or transforming again
+    let transforms = 0
+    const again = await c.get(URL1, { transform: (b) => (transforms++, b) })
+    expect(again.body).toEqual({ slim: 1 })
+    expect(transforms).toBe(0)
+  })
+
+  it('does not transform or cache a body that fails validation', async () => {
+    responder = () => jsonResponse({ nope: true })
+    let transforms = 0
+    await expect(makeClient().get(URL1, { validate: isV, transform: (b) => (transforms++, b) })).rejects.toThrow(
+      /Unexpected response shape/
+    )
+    expect(transforms).toBe(0)
+    expect(store.entries.size).toBe(0)
+  })
+
+  it('still revalidates a transformed entry with its etag (304 keeps the transformed body)', async () => {
+    const touching = new TouchingMemoryStore()
+    const c = makeClient({ store: touching })
+    await c.get(URL1, { transform: slim })
+    clock += DEFAULT_TTL_MS + 1
+    responder = () => new Response(null, { status: 304 })
+    const r = await c.get(URL1, { transform: slim })
+    expect(calls[1].headers['If-None-Match']).toBe('"e1"')
+    expect(r).toMatchObject({ body: { slim: 1 }, fromCache: true, stale: false, fetchedAt: clock })
+    expect(touching.entries.get(URL1)?.body).toEqual({ slim: 1 })
+    // a fresh client reads the transformed entry from the store
+    const fresh = await makeClient({ store: touching }).get(URL1, { transform: slim })
+    expect(fresh.body).toEqual({ slim: 1 })
+    expect(calls).toHaveLength(2)
+  })
+
+  it('a transform that throws counts as a failed request and keeps the older entry', async () => {
+    const c = makeClient()
+    await c.get(URL1, { transform: slim })
+    clock += DEFAULT_TTL_MS + 1
+    responder = () => jsonResponse({ v: 2 })
+    const r = await c.get(URL1, {
+      transform: () => {
+        throw new Error('cannot slim')
+      }
+    })
+    expect(r).toMatchObject({ stale: true, body: { slim: 1 }, error: 'cannot slim' })
   })
 })

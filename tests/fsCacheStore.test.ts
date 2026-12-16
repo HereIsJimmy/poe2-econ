@@ -68,4 +68,21 @@ describe('FsCacheStore', () => {
     await expect(client.get(URL1)).resolves.toMatchObject({ body: { v: 1 }, fromCache: false })
     await expect(client.get(URL1)).resolves.toMatchObject({ fromCache: true }) // memory layer
   })
+
+  it('has no cheap touch: a 304 rewrites the whole entry (the desktop behaviour)', async () => {
+    let clock = 1_000_000_000
+    let status = 200
+    const fetchImpl = (async () =>
+      status === 304
+        ? new Response(null, { status: 304 })
+        : new Response(JSON.stringify({ v: 1 }), { status: 200, headers: { etag: '"e1"' } })) as unknown as typeof fetch
+    const store = new FsCacheStore(dir)
+    expect('touch' in store).toBe(false)
+    const client = new NinjaClient({ store, userAgent: () => 'test', fetchImpl, now: () => clock })
+    await client.get(URL1)
+    clock += 31 * 60_000
+    status = 304
+    await client.get(URL1)
+    expect(await store.read(URL1)).toEqual({ url: URL1, etag: '"e1"', fetchedAt: clock, body: { v: 1 } })
+  })
 })

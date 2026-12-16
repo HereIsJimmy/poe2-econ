@@ -9,6 +9,8 @@ class FakeStorage implements KeyValueStorage {
   readonly map = new Map<string, unknown>()
   readonly puts: string[] = []
   failPut: Error | null = null
+  /** Fails only puts whose key starts with this prefix. */
+  failPutPrefix: string | null = null
   failGet: Error | null = null
   async get<T>(key: string): Promise<T | undefined> {
     if (this.failGet) throw this.failGet
@@ -16,49 +18,96 @@ class FakeStorage implements KeyValueStorage {
   }
   async put<T>(key: string, value: T): Promise<void> {
     if (this.failPut) throw this.failPut
+    if (this.failPutPrefix && key.includes(this.failPutPrefix)) throw new Error('put failed')
     this.puts.push(key)
     this.map.set(key, structuredClone(value))
   }
 }
 
 describe('DoCacheStore', () => {
-  it('keeps the body and the metadata in separate rows keyed by URL, and reads them back', async () => {
+  it('keeps the body and the metadata in separate versioned rows keyed by URL, and reads them back', async () => {
     const storage = new FakeStorage()
     const store = new DoCacheStore(storage)
     expect(await store.read(URL1)).toBeNull()
     await store.write(entry)
-    expect([...storage.map.keys()].sort()).toEqual([`body:${URL1}`, `meta:${URL1}`])
-    expect(storage.map.get(`body:${URL1}`)).toEqual({ v: 1 })
-    expect(storage.map.get(`meta:${URL1}`)).toEqual({ url: URL1, etag: '"e1"', fetchedAt: 1_000_000_000 })
+    expect([...storage.map.keys()].sort()).toEqual([`v2:body:${URL1}`, `v2:meta:${URL1}`])
+    expect(storage.map.get(`v2:body:${URL1}`)).toEqual({ etag: '"e1"', body: { v: 1 } })
+    expect(storage.map.get(`v2:meta:${URL1}`)).toEqual({ url: URL1, etag: '"e1"', fetchedAt: 1_000_000_000 })
     expect(await store.read(URL1)).toEqual(entry)
     expect(await store.read(`${URL1}&other=1`)).toBeNull()
   })
 
-  it('touch rewrites only the small metadata row', async () => {
+  it('writes the body first and the meta only after it succeeded', async () => {
+    const storage = new FakeStorage()
+    const store = new DoCacheStore(storage)
+    await store.write(entry)
+    expect(storage.puts).toEqual([`v2:body:${URL1}`, `v2:meta:${URL1}`])
+
+    // an older pair is stored; a new body fails to write: the old, consistent pair must remain readable
+    const warnings: string[] = []
+    const flaky = new DoCacheStore(storage, (m) => warnings.push(m))
+    storage.failPutPrefix = 'v2:body:'
+    storage.puts.length = 0
+    await flaky.write({ ...entry, etag: '"e2"', fetchedAt: 2_000_000_000, body: { v: 2 } })
+    expect(storage.puts).toEqual([]) // no meta was written after the failed body put
+    expect(warnings).toHaveLength(1)
+    expect(await store.read(URL1)).toEqual(entry)
+  })
+
+  it('treats a meta and a body whose etags differ as missing', async () => {
+    const storage = new FakeStorage()
+    const store = new DoCacheStore(storage)
+    await store.write(entry)
+    storage.map.set(`v2:meta:${URL1}`, { url: URL1, etag: '"other"', fetchedAt: 5 })
+    expect(await store.read(URL1)).toBeNull()
+    storage.map.set(`v2:meta:${URL1}`, { url: URL1, etag: null, fetchedAt: 5 })
+    expect(await store.read(URL1)).toBeNull()
+    storage.map.set(`v2:meta:${URL1}`, { url: URL1, etag: '"e1"', fetchedAt: 5 })
+    expect(await store.read(URL1)).toEqual({ ...entry, fetchedAt: 5 })
+  })
+
+  it('never reads rows of an older storage format', async () => {
+    const storage = new FakeStorage()
+    storage.map.set(`meta:${URL1}`, { url: URL1, etag: '"e1"', fetchedAt: 1 })
+    storage.map.set(`body:${URL1}`, { v: 'raw overview' })
+    expect(await new DoCacheStore(storage).read(URL1)).toBeNull()
+  })
+
+  it('touch rewrites only the small metadata row, and only for the etag that was revalidated', async () => {
     const storage = new FakeStorage()
     const store = new DoCacheStore(storage)
     await store.write(entry)
     storage.puts.length = 0
-    await store.touch(URL1, 1_000_999_999)
-    expect(storage.puts).toEqual([`meta:${URL1}`])
+    await store.touch(URL1, 1_000_999_999, '"e1"')
+    expect(storage.puts).toEqual([`v2:meta:${URL1}`])
     expect(await store.read(URL1)).toEqual({ ...entry, fetchedAt: 1_000_999_999 })
+
+    // a different etag (the stored entry was replaced meanwhile) is left alone
+    storage.puts.length = 0
+    await store.touch(URL1, 9_999_999_999, '"stale-etag"')
+    await store.touch(URL1, 9_999_999_999, null)
+    expect(storage.puts).toEqual([])
+    expect((await store.read(URL1))!.fetchedAt).toBe(1_000_999_999)
     // touching something that is not stored writes nothing
-    await store.touch(`${URL1}&nope=1`, 5)
-    expect(storage.puts).toHaveLength(1)
+    await store.touch(`${URL1}&nope=1`, 5, null)
+    expect(storage.puts).toEqual([])
   })
 
   it('treats missing halves, corrupt or mismatched values as a miss', async () => {
     const storage = new FakeStorage()
     const store = new DoCacheStore(storage)
-    storage.map.set(`meta:${URL1}`, { url: URL1, etag: null, fetchedAt: 1 })
+    storage.map.set(`v2:meta:${URL1}`, { url: URL1, etag: null, fetchedAt: 1 })
     expect(await store.read(URL1)).toBeNull() // no body
-    storage.map.set(`body:${URL1}`, { v: 1 })
+    storage.map.set(`v2:body:${URL1}`, { etag: null, body: { v: 1 } })
     expect(await store.read(URL1)).not.toBeNull()
-    storage.map.set(`meta:${URL1}`, 'garbage')
+    storage.map.set(`v2:body:${URL1}`, 'garbage')
     expect(await store.read(URL1)).toBeNull()
-    storage.map.set(`meta:${URL1}`, { url: 'https://poe.ninja/other', etag: null, fetchedAt: 1 })
+    storage.map.set(`v2:body:${URL1}`, { etag: null, body: { v: 1 } })
+    storage.map.set(`v2:meta:${URL1}`, 'garbage')
     expect(await store.read(URL1)).toBeNull()
-    storage.map.set(`meta:${URL1}`, { url: URL1, etag: null, fetchedAt: 'x' })
+    storage.map.set(`v2:meta:${URL1}`, { url: 'https://poe.ninja/other', etag: null, fetchedAt: 1 })
+    expect(await store.read(URL1)).toBeNull()
+    storage.map.set(`v2:meta:${URL1}`, { url: URL1, etag: null, fetchedAt: 'x' })
     expect(await store.read(URL1)).toBeNull()
   })
 
@@ -71,7 +120,7 @@ describe('DoCacheStore', () => {
     expect(warnings).toHaveLength(1)
     expect(warnings[0]).toMatch(/Value too large/)
     expect(storage.map.size).toBe(0)
-    await expect(store.touch(URL1, 1)).resolves.toBeUndefined()
+    await expect(store.touch(URL1, 1, null)).resolves.toBeUndefined()
   })
 
   it('treats a failed read as a miss', async () => {
@@ -134,6 +183,6 @@ describe('NinjaClient on top of DoCacheStore', () => {
     const res = await setup(storage, () => clock, calls, 304)().get(URL1, { force: true })
     expect(res).toMatchObject({ body: { v: 1 }, fromCache: true, stale: false, fetchedAt: clock })
     expect(calls).toHaveLength(2)
-    expect(storage.puts).toEqual([`meta:${URL1}`])
+    expect(storage.puts).toEqual([`v2:meta:${URL1}`])
   })
 })

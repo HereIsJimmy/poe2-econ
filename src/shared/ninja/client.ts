@@ -23,9 +23,10 @@ export interface CacheStore {
   write(entry: CacheEntry): Promise<void>
   /**
    * Optional cheap path for a 304 revalidation: only `fetchedAt` changed, the body and etag did not.
-   * Stores that keep the body apart from the metadata implement it to avoid rewriting the body.
+   * Stores that keep the body apart from the metadata implement it to avoid rewriting the body. `etag` is the etag
+   * the caller revalidated; a store whose current entry has another etag must leave it alone.
    */
-  touch?(url: string, fetchedAt: number): Promise<void>
+  touch?(url: string, fetchedAt: number, etag: string | null): Promise<void>
 }
 
 /** True when `v` is a usable cache entry for `url` (guards against corrupt or mismatched stored values). */
@@ -48,8 +49,13 @@ export interface GetOptions {
   force?: boolean
   /** Overrides the default TTL for this URL. */
   ttlMs?: number
-  /** A 200 body failing this check is not cached and counts as a failed request. */
+  /** A 200 body failing this check is not cached and counts as a failed request. It runs on the raw body. */
   validate?: (body: unknown) => boolean
+  /**
+   * Replaces a validated 200 body (for example with a slim projection) BEFORE it goes into memory and the store,
+   * so only the transformed body is ever kept. Bodies already cached are not transformed again.
+   */
+  transform?: (body: unknown) => unknown
 }
 
 export interface NinjaClientOptions {
@@ -179,10 +185,11 @@ export class NinjaClient {
         throw new HttpError(`HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ''}`, retryAfterMs)
       }
       if (opts.validate && !opts.validate(res.body)) throw new Error('Unexpected response shape from poe.ninja')
+      const body = opts.transform ? opts.transform(res.body) : res.body
       this.failures.delete(url)
-      const fresh: CacheEntry = { url, etag: res.etag, fetchedAt: this.now(), body: res.body }
+      const fresh: CacheEntry = { url, etag: res.etag, fetchedAt: this.now(), body }
       await this.writeEntry(fresh)
-      return { body: res.body, fetchedAt: fresh.fetchedAt, fromCache: false, stale: false }
+      return { body, fetchedAt: fresh.fetchedAt, fromCache: false, stale: false }
     } catch (e) {
       const message = errorMessage(e)
       const window = Math.min(
@@ -287,7 +294,7 @@ export class NinjaClient {
     if (!this.store.touch) return this.writeEntry(entry)
     this.remember(entry)
     try {
-      await this.store.touch(entry.url, entry.fetchedAt)
+      await this.store.touch(entry.url, entry.fetchedAt, entry.etag)
     } catch (e) {
       console.warn(`[ninja] could not touch cache: ${errorMessage(e)}`)
     }

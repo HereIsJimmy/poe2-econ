@@ -5,7 +5,7 @@ import { buildResolved } from '../shared/resolveService'
 import type { Environment, LeaguesResult, SourceKind } from '../shared/types'
 import { MAX_RESOLVE_BODY_BYTES } from '../shared/webApi'
 import type { GetSourcesResult } from './proxyCore'
-import { RateLimiter } from './rateLimiter'
+import { clientKey, RateLimiter } from './rateLimiter'
 
 /** What the API needs from the NinjaProxy Durable Object stub (injected so the routing is testable). */
 export interface ProxyLike {
@@ -78,7 +78,7 @@ async function readLimited(request: Request, limit: number): Promise<string | nu
 }
 
 function limited(ctx: ApiContext, request: Request, rule: 'resolve' | 'leagues'): Response | null {
-  const key = request.headers.get('cf-connecting-ip') ?? 'unknown'
+  const key = clientKey(request.headers.get('cf-connecting-ip'))
   const d = ctx.limiter.check(rule, key, ctx.now())
   if (d.allowed) return null
   return fail(429, 'Too many requests, slow down', undefined, { 'retry-after': String(d.retryAfterSec) })
@@ -98,7 +98,7 @@ async function cachedLeagues(ctx: ApiContext, proxy: ProxyLike): Promise<Leagues
   }
 }
 
-async function resolve(request: Request, proxy: ProxyLike): Promise<Response> {
+async function resolve(request: Request, proxy: ProxyLike, ctx: ApiContext): Promise<Response> {
   const text = await readLimited(request, MAX_RESOLVE_BODY_BYTES)
   if (text === null) return fail(413, `Request body is larger than ${MAX_RESOLVE_BODY_BYTES} bytes`)
   let body: unknown
@@ -121,7 +121,12 @@ async function resolve(request: Request, proxy: ProxyLike): Promise<Response> {
   if (!checked.env) return fail(400, 'Invalid environment', [checked.error ?? 'invalid environment'])
   const env: Environment = checked.env
 
-  // ONE Durable Object call. It validates the league and only ever sees `{ kind, type }` pairs: the user's
+  // A league that poe.ninja does not list never costs a Durable Object request: check it against the league list
+  // cached in this isolate (one `getLeagues` call when that cache is cold). The Durable Object checks again.
+  const known = await cachedLeagues(ctx, proxy)
+  if (!known.leagues.some((l) => l.id === league)) return fail(400, `Unknown league "${league.slice(0, 100)}"`)
+
+  // ONE Durable Object data call. It only ever sees `{ kind, type }` pairs: the user's
   // matchers (regexes) run below, in this Worker request, so their cost only burns this request's CPU budget.
   const res = await proxy.getSources(
     league,
@@ -149,7 +154,7 @@ export async function handleApi(
     }
     if (url.pathname === '/api/resolve') {
       if (request.method !== 'POST') return fail(405, 'Method not allowed', undefined, { allow: 'POST' })
-      return limited(ctx, request, 'resolve') ?? (await resolve(request, proxy))
+      return limited(ctx, request, 'resolve') ?? (await resolve(request, proxy, ctx))
     }
     return fail(404, 'Not found')
   } catch (e) {

@@ -38,9 +38,12 @@ export class MemoryCacheStore implements CacheStore {
 export class TouchingMemoryStore extends MemoryCacheStore {
   /** URLs passed to touch(), in order. */
   readonly touches: string[] = []
-  async touch(url: string, fetchedAt: number): Promise<void> {
+  /** Etags passed to touch(), in order. */
+  readonly touchEtags: Array<string | null> = []
+  async touch(url: string, fetchedAt: number, etag: string | null): Promise<void> {
     this.touches.push(url)
+    this.touchEtags.push(etag)
     const e = this.entries.get(url)
-    if (e) this.entries.set(url, { ...e, fetchedAt })
+    if (e && e.etag === etag) this.entries.set(url, { ...e, fetchedAt })
   }
 }

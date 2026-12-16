@@ -174,17 +174,26 @@ browser ── static assets (dist-web, free) ───────────�
   overview (only the fields resolve reads); the Worker then resolves the rows, so a hostile regex can only burn its
   own request's CPU budget instead of freezing the one global Durable Object for everybody. As defense in depth the
   Worker also refuses (400) regexes that can backtrack catastrophically: nested or alternated repeats such as
-  `(a+)+` or `(\w|\w)+!`, more than 2 unbounded repeats (`.*.*.*`), backreferences, lookarounds, over 200 characters,
-  or more than 20 regexes per environment. The in-app editor applies the same checks and shows them as warnings when
-  you save (the offending environment is skipped).
+  `(a+)+` or `(\w|\w)+!`, more than 3 variable-width quantifiers of any kind (`?`, `*`, `+`, `{n,m}`: `\w?` repeated
+  30 times is exponential too), more than 2 unbounded repeats (`.*.*.*`), `{n,m}` with an upper bound over 10, `{n,}`
+  inside a group, backreferences, lookarounds, over 200 characters, or more than 20 regexes per environment. The
+  in-app editor applies the same checks (plus the 32 KB request size) and shows them as warnings when you save (the
+  offending environment is skipped).
 - **NinjaProxy Durable Object** (`src/worker/ninjaProxy.ts`, logic in `src/worker/proxyCore.ts`): one global
   instance (`idFromName('global')`) that owns the same `NinjaClient` the desktop app uses (TTL, ETags, back-off,
   in-flight dedupe), backed by the Durable Object's storage. It validates the league against its own cached league
   list. Differences from the desktop app: the force floor is **15 minutes** (a URL fetched in the last 15 minutes is
-  never fetched again, whoever sends `force: true`), the in-memory layer is capped at 40 entries (storage is the source
-  of truth), and a 304 revalidation only rewrites a small metadata row (`meta:<url>`), not the body (`body:<url>`).
-- A response carries at most 500 rows (the most valuable ones) and 7-day sparklines for the top 250, so an environment
-  with every category stays within the Worker's 10 ms CPU budget; when rows were cut the issues badge says so.
+  never fetched again, whoever sends `force: true`), and it caches only the **slim projection** of each overview (the
+  client's `transform` runs before anything reaches memory or storage). Memory is capped at 160 entries (24
+  categories x 6 leagues + the league list = 145 URLs); one league's 24 categories are about 612 KB of slim JSON
+  (measured), so the whole working set is roughly 4 MB of JSON, on the order of 10 MB as JS objects, far below a
+  Durable Object's 128 MB. Storage keys carry a version prefix (`v2:`), so rows written by an older format are never
+  read. A 304 revalidation only rewrites a small metadata row (`v2:meta:<url>`), not the body (`v2:body:<url>`); the
+  body row repeats the etag so a meta/body pair that does not belong together is treated as missing.
+- A web response carries at most 500 rows (the most valuable ones) and 7-day sparklines for the top 250, so an
+  environment with every category stays within the Worker's 10 ms CPU budget. Whenever sparklines or rows are dropped
+  the response says so (a notice under the table), and it includes the per-category totals counted before the cut so
+  the category chips show real numbers. The desktop app is never capped.
 
 Why this shape: the free plan gives 10 ms CPU per Worker request and 100k requests/day; the Cache API is only
 documented to work on custom domains, not `*.workers.dev`, so it cannot be relied on; and poe.ninja asks distributed
@@ -198,7 +207,9 @@ Durable Object): Worker-side cost (deserialize + resolve + serialize) is about 6
 ### Rate limiting
 
 Each client (by `CF-Connecting-IP`) may make 30 `/api/resolve` and 60 `/api/leagues` requests per minute; beyond that
-the Worker answers `429` with `Retry-After`. This is a **best-effort per-isolate limiter** (kept in the memory of one
+the Worker answers `429` with `Retry-After`. IPv6 clients are keyed by their /64 prefix (IPv4 by the full address).
+A `league` that poe.ninja does not list (checked against the Worker's 5-minute league cache) is rejected before any
+Durable Object data call, so garbage leagues do not use up Durable Object quota. This is a **best-effort per-isolate limiter** (kept in the memory of one
 Worker isolate): every isolate and Cloudflare location counts on its own and a recycled isolate forgets its counters.
 The Cloudflare Workers Rate Limiting binding (`ratelimits` in the wrangler config) was considered, but its
 documentation does not say it is available on the Free plan, and it is per-location and approximate as well. The real
@@ -227,8 +238,11 @@ The User-Agent sent to poe.ninja is `poe2-econ/<version> (web app proxy); contac
   dashboard variables, but a secret is still the right place).
 - If `NINJA_CONTACT` is empty, the Durable Object **refuses to fetch from poe.ninja** with the error
   "NINJA_CONTACT is not configured" (logged once) instead of silently sending an anonymous User-Agent. Data that is
-  already cached is still served. Only `ALLOW_MISSING_CONTACT=true` (put it in `.dev.vars`, never in production)
-  turns the refusal into a warning, for local development.
+  already cached is still served. Placeholder contacts count as missing: `you@example.com`, and anything on
+  `example.com`/`example.org`/`example.net` or ending in `.example`, `.test` or `.invalid`. Only
+  `ALLOW_MISSING_CONTACT=true` (put it in `.dev.vars`, never in production) turns the refusal into a warning, for local
+  development. It is only honored when there is no usable contact, and every Durable Object construction logs an
+  error saying so, so it cannot go unnoticed in production.
 - The contact is server configuration, so the Settings panel does not show it on the web.
 
 ### Deploy, option A: from your machine (do this first)

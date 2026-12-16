@@ -73,14 +73,18 @@ describe('fetchSources / buildResolved', () => {
     expect(res.fetchedAt).toBeTypeOf('string')
   })
 
-  it('buildResolved equals resolveEnvironmentData and projects bodies when asked to', async () => {
+  it('buildResolved equals resolveEnvironmentData, and a transform is applied to each body', async () => {
     const client = clientWith((type) => exchangeFixture(type))
     const direct = await resolveEnvironmentData(client, expedition, 'Test League', false)
-    const projected = await fetchSources(client, 'Test League', expedition.sources, false, (info, body) => {
-      expect(info.url).toContain('league=Test%20League')
+    const kinds: string[] = []
+    store = new MemoryCacheStore() // a transform only applies to bodies fetched (not already cached)
+    const projected = await fetchSources(clientWith((type) => exchangeFixture(type)), 'Test League', expedition.sources, false, (kind, body) => {
+      kinds.push(kind)
       return body
     })
-    expect(buildResolved(expedition, 'Test League', projected)).toEqual(direct)
+    expect(kinds).toHaveLength(5)
+    // (fetchedAt differs: the two clients fetched at different moments)
+    expect({ ...buildResolved(expedition, 'Test League', projected), fetchedAt: null }).toEqual({ ...direct, fetchedAt: null })
   })
 })
 

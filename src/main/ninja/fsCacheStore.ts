@@ -28,10 +28,4 @@ export class FsCacheStore implements CacheStore {
     await writeFile(tmp, JSON.stringify(entry))
     await rename(tmp, file)
   }
-
-  /** The disk layout has one file per URL, so a touch is a read-modify-write of that file. */
-  async touch(url: string, fetchedAt: number): Promise<void> {
-    const current = await this.read(url)
-    if (current) await this.write({ ...current, fetchedAt })
-  }
 }
