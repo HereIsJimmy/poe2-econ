@@ -1,0 +1,219 @@
+{
+ "core": {
+  "items": [
+   {
+    "id": "divine",
+    "name": "Divine Orb",
+    "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/currencymodvalues.webp",
+    "category": "Currency",
+    "detailsId": "divine-orb"
+   },
+   {
+    "id": "exalted",
+    "name": "Exalted Orb",
+    "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/currencyaddmodtorare.webp",
+    "category": "Currency",
+    "detailsId": "exalted-orb"
+   },
+   {
+    "id": "chaos",
+    "name": "Chaos Orb",
+    "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/currencyrerollrare.webp",
+    "category": "Currency",
+    "detailsId": "chaos-orb"
+   }
+  ],
+  "rates": {
+   "exalted": 193.5,
+   "chaos": 31.71
+  },
+  "primary": "divine",
+  "secondary": "chaos"
+ },
+ "lines": [
+  {
+   "id": "omen-of-abyssal-echoes",
+   "primaryValue": 2.62,
+   "volumePrimaryValue": 5517,
+   "maxVolumeCurrency": "chaos",
+   "maxVolumeRate": 0.01203,
+   "sparkline": {
+    "totalChange": 492.4,
+    "data": [
+     null,
+     null,
+     0,
+     105.6,
+     252.5,
+     354.8,
+     492.4
+    ]
+   }
+  },
+  {
+   "id": "omen-of-chance",
+   "primaryValue": 6.66,
+   "volumePrimaryValue": 568.5,
+   "maxVolumeCurrency": "divine",
+   "maxVolumeRate": 0.1501,
+   "sparkline": {
+    "totalChange": -44.48,
+    "data": [
+     null,
+     null,
+     0,
+     42.28,
+     38.06,
+     -22.3,
+     -44.48
+    ]
+   }
+  },
+  {
+   "id": "omen-of-dextral-annulment",
+   "primaryValue": 2.41,
+   "volumePrimaryValue": 746.7,
+   "maxVolumeCurrency": "chaos",
+   "maxVolumeRate": 0.01308,
+   "sparkline": {
+    "totalChange": 103.9,
+    "data": [
+     null,
+     null,
+     null,
+     0,
+     18.42,
+     78.41,
+     103.9
+    ]
+   }
+  },
+  {
+   "id": "medveds-saga",
+   "primaryValue": 0.08954,
+   "volumePrimaryValue": 33.99,
+   "maxVolumeCurrency": "exalted",
+   "maxVolumeRate": 0.05771,
+   "sparkline": {
+    "totalChange": 467.9,
+    "data": [
+     null,
+     null,
+     0,
+     67.51,
+     251,
+     385.9,
+     467.9
+    ]
+   }
+  },
+  {
+   "id": "olroths-saga",
+   "primaryValue": 0.1602,
+   "volumePrimaryValue": 43.69,
+   "maxVolumeCurrency": "chaos",
+   "maxVolumeRate": 0.1968,
+   "sparkline": {
+    "totalChange": 185,
+    "data": [
+     null,
+     null,
+     0,
+     14.89,
+     46.93,
+     103.1,
+     185
+    ]
+   }
+  },
+  {
+   "id": "uhtreds-saga",
+   "primaryValue": 0.2098,
+   "volumePrimaryValue": 56.83,
+   "maxVolumeCurrency": "chaos",
+   "maxVolumeRate": 0.1503,
+   "sparkline": {
+    "totalChange": 565.4,
+    "data": [
+     null,
+     null,
+     0,
+     95.02,
+     224.1,
+     442.7,
+     565.4
+    ]
+   }
+  },
+  {
+   "id": "voranas-saga",
+   "primaryValue": 0.1029,
+   "volumePrimaryValue": 15.91,
+   "maxVolumeCurrency": "exalted",
+   "maxVolumeRate": 0.05024,
+   "sparkline": {
+    "totalChange": 318.2,
+    "data": [
+     null,
+     null,
+     0,
+     34.08,
+     173.4,
+     251,
+     318.2
+    ]
+   }
+  }
+ ],
+ "items": [
+  {
+   "id": "omen-of-abyssal-echoes",
+   "name": "Omen of Abyssal Echoes",
+   "image": "https://assets.poe.ninja/poe2/items/omen/omenonabyssrerolloptions.webp",
+   "category": "Ritual",
+   "detailsId": "omen-of-abyssal-echoes"
+  },
+  {
+   "id": "omen-of-chance",
+   "name": "Omen of Chance",
+   "image": "https://assets.poe.ninja/poe2/items/omen/omenonchancenotdestroy.webp",
+   "category": "Ritual",
+   "detailsId": "omen-of-chance"
+  },
+  {
+   "id": "omen-of-dextral-annulment",
+   "name": "Omen of Dextral Annulment",
+   "image": "https://assets.poe.ninja/poe2/items/omen/voodooomens3purple.webp",
+   "category": "Ritual",
+   "detailsId": "omen-of-dextral-annulment"
+  },
+  {
+   "id": "medveds-saga",
+   "name": "Medved's Saga",
+   "image": "https://assets.poe.ninja/poe2/items/omen/specialexpeditionpage3.webp",
+   "category": "Ritual",
+   "detailsId": "medveds-saga"
+  },
+  {
+   "id": "olroths-saga",
+   "name": "Olroth's Saga",
+   "image": "https://assets.poe.ninja/poe2/items/omen/specialexpeditionpage1.webp",
+   "category": "Ritual",
+   "detailsId": "olroths-saga"
+  },
+  {
+   "id": "uhtreds-saga",
+   "name": "Uhtred's Saga",
+   "image": "https://assets.poe.ninja/poe2/items/omen/specialexpeditionpage4.webp",
+   "category": "Ritual",
+   "detailsId": "uhtreds-saga"
+  },
+  {
+   "id": "voranas-saga",
+   "name": "Vorana's Saga",
+   "image": "https://assets.poe.ninja/poe2/items/omen/specialexpeditionpage2.webp",
+   "category": "Ritual",
+   "detailsId": "voranas-saga"
+  }
+ ]
+}

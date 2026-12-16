@@ -1,0 +1,245 @@
+{
+ "core": {
+  "items": [
+   {
+    "id": "divine",
+    "name": "Divine Orb",
+    "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/currencymodvalues.webp",
+    "category": "Currency",
+    "detailsId": "divine-orb"
+   },
+   {
+    "id": "exalted",
+    "name": "Exalted Orb",
+    "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/currencyaddmodtorare.webp",
+    "category": "Currency",
+    "detailsId": "exalted-orb"
+   },
+   {
+    "id": "chaos",
+    "name": "Chaos Orb",
+    "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/currencyrerollrare.webp",
+    "category": "Currency",
+    "detailsId": "chaos-orb"
+   }
+  ],
+  "rates": {
+   "exalted": 193.5,
+   "chaos": 31.71
+  },
+  "primary": "divine",
+  "secondary": "chaos"
+ },
+ "lines": [
+  {
+   "id": "adept-rune",
+   "primaryValue": 0.03094,
+   "volumePrimaryValue": 0.397,
+   "maxVolumeCurrency": "exalted",
+   "maxVolumeRate": 0.167,
+   "sparkline": {
+    "totalChange": 231.6,
+    "data": [
+     null,
+     null,
+     0,
+     6.19,
+     17.68,
+     64.92,
+     231.6
+    ]
+   }
+  },
+  {
+   "id": "aldurs-legacy",
+   "primaryValue": 44.07,
+   "volumePrimaryValue": 4863,
+   "maxVolumeCurrency": "divine",
+   "maxVolumeRate": 0.02269,
+   "sparkline": {
+    "totalChange": 359.9,
+    "data": [
+     null,
+     null,
+     0,
+     34.44,
+     94.91,
+     116.4,
+     359.9
+    ]
+   }
+  },
+  {
+   "id": "ancient-rune-of-animosity",
+   "primaryValue": 0.03154,
+   "volumePrimaryValue": 0.01051,
+   "maxVolumeCurrency": "chaos",
+   "maxVolumeRate": 1,
+   "sparkline": {
+    "totalChange": -25,
+    "data": [
+     null,
+     null,
+     null,
+     0,
+     -25,
+     -37.5,
+     -25
+    ]
+   }
+  },
+  {
+   "id": "ancient-rune-of-blades",
+   "primaryValue": 0.01263,
+   "volumePrimaryValue": 0.01895,
+   "maxVolumeCurrency": "exalted",
+   "maxVolumeRate": 0.4091,
+   "sparkline": {
+    "totalChange": -30.16,
+    "data": [
+     null,
+     null,
+     0,
+     -71.43,
+     -32.32,
+     -20.86,
+     -30.16
+    ]
+   }
+  },
+  {
+   "id": "emergent-possibility",
+   "primaryValue": 3.57,
+   "volumePrimaryValue": 35.67,
+   "maxVolumeCurrency": "divine",
+   "maxVolumeRate": 0.2804,
+   "sparkline": {
+    "totalChange": 78.33,
+    "data": [
+     null,
+     null,
+     0,
+     -20.51,
+     -6.83,
+     39.58,
+     78.33
+    ]
+   }
+  },
+  {
+   "id": "emergent-instinct",
+   "primaryValue": 0.1463,
+   "volumePrimaryValue": 0.8778,
+   "maxVolumeCurrency": "chaos",
+   "maxVolumeRate": 0.2156,
+   "sparkline": {
+    "totalChange": 209.3,
+    "data": [
+     null,
+     null,
+     null,
+     0,
+     206.3,
+     321.6,
+     209.3
+    ]
+   }
+  },
+  {
+   "id": "emergent-protection",
+   "primaryValue": 0.8661,
+   "volumePrimaryValue": 11.55,
+   "maxVolumeCurrency": "chaos",
+   "maxVolumeRate": 0.03641,
+   "sparkline": {
+    "totalChange": 2646,
+    "data": [
+     null,
+     null,
+     null,
+     0,
+     625.1,
+     2022,
+     2646
+    ]
+   }
+  },
+  {
+   "id": "emergent-vigour",
+   "primaryValue": 9.26,
+   "volumePrimaryValue": 100.3,
+   "maxVolumeCurrency": "divine",
+   "maxVolumeRate": 0.108,
+   "sparkline": {
+    "totalChange": 494.6,
+    "data": [
+     null,
+     null,
+     null,
+     0,
+     207.2,
+     407.2,
+     494.6
+    ]
+   }
+  }
+ ],
+ "items": [
+  {
+   "id": "adept-rune",
+   "name": "Adept Rune",
+   "image": "https://assets.poe.ninja/poe2/items/soulcore/dexrune.webp",
+   "category": "Runes",
+   "detailsId": "adept-rune"
+  },
+  {
+   "id": "aldurs-legacy",
+   "name": "Aldur's Legacy",
+   "image": "https://assets.poe.ninja/poe2/items/soulcore/gamewarpruneunique.webp",
+   "category": "Runes",
+   "detailsId": "aldurs-legacy"
+  },
+  {
+   "id": "ancient-rune-of-animosity",
+   "name": "Ancient Rune of Animosity",
+   "image": "https://assets.poe.ninja/poe2/items/soulcore/endgamerune11.webp",
+   "category": "Runes",
+   "detailsId": "ancient-rune-of-animosity"
+  },
+  {
+   "id": "ancient-rune-of-blades",
+   "name": "Ancient Rune of Blades",
+   "image": "https://assets.poe.ninja/poe2/items/soulcore/endgamerune2.webp",
+   "category": "Runes",
+   "detailsId": "ancient-rune-of-blades"
+  },
+  {
+   "id": "emergent-possibility",
+   "name": "Emergent Possibility",
+   "image": "https://assets.poe.ninja/poe2/items/soulcore/expeditionscienceancientaugment.webp",
+   "category": "Expedition",
+   "detailsId": "emergent-possibility"
+  },
+  {
+   "id": "emergent-instinct",
+   "name": "Emergent Instinct",
+   "image": "https://assets.poe.ninja/poe2/items/soulcore/expeditionwarancientaugment.webp",
+   "category": "Expedition",
+   "detailsId": "emergent-instinct"
+  },
+  {
+   "id": "emergent-protection",
+   "name": "Emergent Protection",
+   "image": "https://assets.poe.ninja/poe2/items/soulcore/expeditionvalorancientaugment.webp",
+   "category": "Expedition",
+   "detailsId": "emergent-protection"
+  },
+  {
+   "id": "emergent-vigour",
+   "name": "Emergent Vigour",
+   "image": "https://assets.poe.ninja/poe2/items/soulcore/expeditionreligionancientaugment.webp",
+   "category": "Expedition",
+   "detailsId": "emergent-vigour"
+  }
+ ]
+}

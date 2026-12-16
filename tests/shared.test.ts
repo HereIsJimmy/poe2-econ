@@ -1,0 +1,168 @@
+import { describe, expect, it } from 'vitest'
+import {
+  BUILTIN_ENVIRONMENTS,
+  ENVIRONMENTS_FILE_TEMPLATE,
+  mergeEnvironments,
+  parseUserEnvironments,
+  stripJsonComments,
+  stripTrailingCommas,
+  validateEnvironment
+} from '@shared/environments'
+import { formatNumber, formatPercent } from '@shared/format'
+import { DEFAULT_SETTINGS, validateSettingsPatch } from '@shared/settings'
+import { exchangeOverviewUrl } from '@shared/urls'
+import { isExchangeOverview, isLeagues, isStashOverview } from '@shared/validate'
+import { userAgentFor } from '../src/main/userAgent'
+import { exchangeFixture, fixture, stashFixture } from './helpers'
+
+describe('formatNumber', () => {
+  it('uses 2 significant digits below 1 and k above 1000', () => {
+    expect(formatNumber(0.06565)).toBe('0.066')
+    expect(formatNumber(0.5)).toBe('0.5')
+    expect(formatNumber(7.61)).toBe('7.6')
+    expect(formatNumber(193.5)).toBe('194')
+    expect(formatNumber(1472)).toBe('1.5k')
+    expect(formatNumber(1200)).toBe('1.2k')
+    expect(formatNumber(0)).toBe('0')
+  })
+  it('formats percentages with sign', () => {
+    expect(formatPercent(14.62)).toBe('+14.6%')
+    expect(formatPercent(-8.67)).toBe('-8.7%')
+    expect(formatPercent(303.8)).toBe('+304%')
+  })
+})
+
+describe('settings validation', () => {
+  it('accepts valid patches and ignores unknown keys', () => {
+    const { valid, errors } = validateSettingsPatch({ lootThreshold: 25, league: null, bogus: 1, contact: '  me@example.test ' })
+    expect(errors).toEqual([])
+    expect(valid).toEqual({ lootThreshold: 25, league: null, contact: 'me@example.test' })
+  })
+  it('rejects a contact that is not printable ASCII (it would break the User-Agent header)', () => {
+    for (const bad of ['Łukasz', 'café', 'a\r\nb', 'x\ty', 'smile \u{1F600}', 'a'.repeat(201)]) {
+      const { valid, errors } = validateSettingsPatch({ contact: bad })
+      expect(errors, bad).toHaveLength(1)
+      expect(errors[0]).toMatch(/contact/)
+      expect(valid.contact).toBeUndefined()
+    }
+    expect(validateSettingsPatch({ contact: '' }).valid.contact).toBe('')
+  })
+  it('rejects invalid values', () => {
+    const { errors } = validateSettingsPatch({ displayCurrency: 'usd', lootThreshold: -1, minListings: 'x', lootCurrency: 'mirror' })
+    expect(errors).toHaveLength(4)
+  })
+  it('accepts a loot threshold currency independent of the display currency', () => {
+    const { valid, errors } = validateSettingsPatch({ displayCurrency: 'exalted', lootCurrency: 'divine', lootThreshold: 0.5 })
+    expect(errors).toEqual([])
+    expect(valid).toEqual({ displayCurrency: 'exalted', lootCurrency: 'divine', lootThreshold: 0.5 })
+  })
+  it('has the documented defaults', () => {
+    expect(DEFAULT_SETTINGS).toEqual({
+      league: null,
+      displayCurrency: 'exalted',
+      lootThreshold: 10,
+      lootCurrency: 'exalted',
+      minVolume: 1,
+      minListings: 5,
+      contact: ''
+    })
+  })
+})
+
+describe('environments', () => {
+  it('validates the built-ins', () => {
+    for (const e of BUILTIN_ENVIRONMENTS) expect(validateEnvironment(e).error).toBeUndefined()
+  })
+  it('strips comments but not slashes inside strings', () => {
+    expect(JSON.parse(stripJsonComments('[ // c\n "http://x//y" /* z */ ]'))).toEqual(['http://x//y'])
+  })
+  it('the generated template parses to an empty list', () => {
+    const warnings: string[] = []
+    expect(parseUserEnvironments(ENVIRONMENTS_FILE_TEMPLATE, (m) => warnings.push(m))).toEqual([])
+    expect(warnings).toEqual([])
+  })
+  it('skips invalid entries with a warning and merges overrides', () => {
+    const warnings: string[] = []
+    const user = parseUserEnvironments(
+      JSON.stringify([
+        { id: 'expedition', name: 'My Expedition', sources: [{ kind: 'exchange', type: 'Expedition' }] },
+        { id: 'bad', name: 'Bad', sources: [{ kind: 'exchange', type: 'Nope' }] },
+        { id: 'bad2', name: 'Bad2', sources: [{ kind: 'exchange', type: 'Runes', include: { nameRegex: '(' } }] },
+        { id: 'new', name: 'New', sources: [{ kind: 'stash', type: 'UniqueWeapons' }] }
+      ]),
+      (m) => warnings.push(m)
+    )
+    expect(warnings).toHaveLength(2)
+    const merged = mergeEnvironments(BUILTIN_ENVIRONMENTS, user)
+    expect(merged.map((e) => [e.id, e.name])).toEqual([
+      ['expedition', 'My Expedition'],
+      ['new', 'New']
+    ])
+  })
+  it('accepts a BOM and trailing commas', () => {
+    const warnings: string[] = []
+    const text =
+      String.fromCharCode(0xfeff) +
+      '[ // c\n { "id": "a", "name": "A, ]", "sources": [ { "kind": "exchange", "type": "Breach", }, ], }, ]'
+    const envs = parseUserEnvironments(text, (m) => warnings.push(m))
+    expect(warnings).toEqual([])
+    expect(envs.map((e) => [e.id, e.name])).toEqual([['a', 'A, ]']])
+  })
+  it('keeps commas inside strings and escaped quotes intact', () => {
+    expect(JSON.parse(stripTrailingCommas('{"a": "x,}\\",", }'))).toEqual({ a: 'x,}",' })
+  })
+  it('first duplicate id in the user file wins, with a warning per duplicate', () => {
+    const warnings: string[] = []
+    const mk = (id: string, name: string) => ({ id, name, sources: [{ kind: 'exchange', type: 'Breach' }] })
+    const user = parseUserEnvironments(
+      JSON.stringify([mk('expedition', 'First'), mk('expedition', 'Second'), mk('x', 'X1'), mk('x', 'X2')]),
+      (m) => warnings.push(m)
+    )
+    expect(warnings).toHaveLength(2)
+    expect(warnings[0]).toMatch(/duplicate id "expedition"/)
+    expect(mergeEnvironments(BUILTIN_ENVIRONMENTS, user).map((e) => e.name)).toEqual(['First', 'X1'])
+    // mergeEnvironments is also safe on its own with duplicates
+    const raw = [mk('expedition', 'A'), mk('expedition', 'B')].map((e) => validateEnvironment(e).env!)
+    expect(mergeEnvironments(BUILTIN_ENVIRONMENTS, raw).map((e) => e.name)).toEqual(['A'])
+  })
+  it('warns on malformed JSON', () => {
+    const warnings: string[] = []
+    expect(parseUserEnvironments('{ not json', (m) => warnings.push(m))).toEqual([])
+    expect(warnings).toHaveLength(1)
+  })
+})
+
+describe('userAgentFor', () => {
+  it('drops characters outside printable ASCII', () => {
+    const accent = String.fromCharCode(0x141)
+    expect(userAgentFor('1.0.0', `ab${accent}c\r\n d`)).toBe('poe2-econ/1.0.0 (personal desktop app); contact: abc d')
+    expect(userAgentFor('1.0.0', accent + accent)).toBe('poe2-econ/1.0.0 (personal desktop app)')
+    expect(userAgentFor('1.0.0', '')).toBe('poe2-econ/1.0.0 (personal desktop app)')
+  })
+})
+
+describe('response validators', () => {
+  it('accept the real fixtures', () => {
+    expect(isLeagues(fixture('leagues'))).toBe(true)
+    expect(isExchangeOverview(exchangeFixture('Expedition'))).toBe(true)
+    expect(isStashOverview(stashFixture('UniqueWeapons'))).toBe(true)
+  })
+  it('reject unexpected shapes', () => {
+    expect(isLeagues({ id: 'x' })).toBe(false)
+    expect(isLeagues([{ name: 'x' }])).toBe(false)
+    expect(isExchangeOverview({ core: { primary: 'divine', rates: {} }, lines: [] })).toBe(false)
+    expect(isExchangeOverview({ core: { primary: 1, rates: {} }, lines: [], items: [] })).toBe(false)
+    expect(isExchangeOverview({ lines: [], items: [] })).toBe(false)
+    expect(isExchangeOverview(null)).toBe(false)
+    expect(isStashOverview({ core: { primary: 'divine', rates: {} }, lines: {} })).toBe(false)
+    expect(isStashOverview({ core: { primary: 'divine' }, lines: [] })).toBe(false)
+  })
+})
+
+describe('urls', () => {
+  it('encodes the league id (not a slug)', () => {
+    expect(exchangeOverviewUrl('Conquerors of Wraeclast', 'Expedition')).toBe(
+      'https://poe.ninja/poe2/api/economy/exchange/current/overview?league=Conquerors%20of%20Wraeclast&type=Expedition'
+    )
+  })
+})

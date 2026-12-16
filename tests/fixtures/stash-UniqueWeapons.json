@@ -1,0 +1,285 @@
+{
+ "core": {
+  "items": [
+   {
+    "id": "divine",
+    "name": "Divine Orb",
+    "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/currencymodvalues.webp",
+    "category": "Currency",
+    "detailsId": "divine-orb"
+   },
+   {
+    "id": "exalted",
+    "name": "Exalted Orb",
+    "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/currencyaddmodtorare.webp",
+    "category": "Currency",
+    "detailsId": "exalted-orb"
+   },
+   {
+    "id": "chaos",
+    "name": "Chaos Orb",
+    "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/currencyrerollrare.webp",
+    "category": "Currency",
+    "detailsId": "chaos-orb"
+   }
+  ],
+  "rates": {
+   "exalted": 195.7,
+   "chaos": 34.36
+  },
+  "primary": "divine",
+  "secondary": "chaos"
+ },
+ "lines": [
+  {
+   "id": 729,
+   "itemId": "Runeseeker's Call Runemastered Runic Fork",
+   "detailsId": "runeseekers-call-runemastered-runic-fork",
+   "name": "Runeseeker's Call",
+   "baseType": "Runemastered Runic Fork",
+   "icon": "https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvV2VhcG9ucy9PbmVIYW5kV2VhcG9ucy9XYW5kcy9VbmlxdWVzL1J1bmljRGl2aW5lciIsInciOjIsImgiOjMsInNjYWxlIjoxLCJyZWFsbSI6InBvZTIifV0/df89e6455f/RunicDiviner.png",
+   "flavourText": "Smithed from ancient metal \r\nwrought from the very stars.\r\nIt is a means to call upon them, \r\nfor one capable of wielding it.",
+   "levelRequired": 84,
+   "category": "[Wand]",
+   "primaryValue": 94.4,
+   "listingCount": 5,
+   "corrupted": false,
+   "sparkLine": {
+    "totalChange": -36.22,
+    "data": [
+     null,
+     null,
+     null,
+     null,
+     0,
+     -45.95,
+     -36.22
+    ]
+   },
+   "implicitModifiers": [
+    {
+     "text": "(33-49)% increased Mana Regeneration Rate",
+     "optional": true,
+     "statIds": [
+      "mana_regeneration_rate_+%"
+     ]
+    },
+    {
+     "text": "+300 to maximum [Ward|Runic Ward]",
+     "optional": true,
+     "statIds": [
+      "base_maximum_ward"
+     ]
+    },
+    {
+     "text": "(33-47)% chance for [Spell] Skills to fire 2 additional [Projectile|Projectiles]",
+     "optional": true,
+     "statIds": [
+      "spell_skills_fire_2_additional_projectiles_final_chance_%"
+     ]
+    }
+   ],
+   "explicitModifiers": [
+    {
+     "text": "Only [Rune|Runes] can be Socketed in this item",
+     "optional": false,
+     "statIds": [
+      "local_can_only_socket_runes"
+     ]
+    },
+    {
+     "text": "100% increased effect of Socketed [Rune|Runes]",
+     "optional": false,
+     "statIds": [
+      "local_rune_effect_+%"
+     ]
+    }
+   ],
+   "requirementModifiers": [
+    {
+     "text": "Level: 65",
+     "optional": false
+    },
+    {
+     "text": "[Intelligence|Int]: 114",
+     "optional": false
+    }
+   ],
+   "grantedSkillModifiers": [
+    {
+     "text": "Level (19-20) The Stars Answer",
+     "optional": false
+    }
+   ]
+  },
+  {
+   "id": 730,
+   "itemId": "Runeseeker's Call Runic Fork",
+   "detailsId": "runeseekers-call-runic-fork",
+   "name": "Runeseeker's Call",
+   "baseType": "Runic Fork",
+   "icon": "https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvV2VhcG9ucy9PbmVIYW5kV2VhcG9ucy9XYW5kcy9VbmlxdWVzL1J1bmljRGl2aW5lciIsInciOjIsImgiOjMsInNjYWxlIjoxLCJyZWFsbSI6InBvZTIifV0/df89e6455f/RunicDiviner.png",
+   "flavourText": "Smithed from ancient metal \r\nwrought from the very stars.\r\nIt is a means to call upon them, \r\nfor one capable of wielding it.",
+   "levelRequired": 90,
+   "category": "[Wand]",
+   "primaryValue": 87,
+   "listingCount": 17,
+   "corrupted": false,
+   "sparkLine": {
+    "totalChange": 74,
+    "data": [
+     null,
+     null,
+     0,
+     -42.6,
+     56,
+     40,
+     74
+    ]
+   },
+   "explicitModifiers": [
+    {
+     "text": "Only [Rune|Runes] can be Socketed in this item",
+     "optional": false,
+     "statIds": [
+      "local_can_only_socket_runes"
+     ]
+    },
+    {
+     "text": "100% increased effect of Socketed [Rune|Runes]",
+     "optional": false,
+     "statIds": [
+      "local_rune_effect_+%"
+     ]
+    }
+   ],
+   "requirementModifiers": [
+    {
+     "text": "Level: 65",
+     "optional": false
+    },
+    {
+     "text": "[Intelligence|Int]: 114",
+     "optional": false
+    }
+   ],
+   "grantedSkillModifiers": [
+    {
+     "text": "Level (18-20) The Stars Answer",
+     "optional": false
+    }
+   ]
+  },
+  {
+   "id": 844,
+   "itemId": "Belmund's Bane Winged Dagger",
+   "detailsId": "belmunds-bane-winged-dagger",
+   "name": "Belmund's Bane",
+   "baseType": "Winged Dagger",
+   "icon": "https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvV2VhcG9ucy9PbmVIYW5kV2VhcG9ucy9EYWdnZXJzL1VuaXF1ZXMvQmVsbXVuZHNCYW5lIiwidyI6MSwiaCI6Mywic2NhbGUiOjEsInJlYWxtIjoicG9lMiJ9XQ/80d83e8296/BelmundsBane.png",
+   "flavourText": "The Sanguar drew closer. The bloodied hunter was quick.\r\nHis sword flashed. Bats shrieked and scattered.\r\nThe Sovereign was gone. Belmund's corpse remained,\r\nher dagger in his heart.",
+   "levelRequired": 61,
+   "category": "[Dagger]",
+   "primaryValue": 35,
+   "listingCount": 116,
+   "corrupted": false,
+   "sparkLine": {
+    "totalChange": -47.84,
+    "data": [
+     null,
+     null,
+     null,
+     null,
+     null,
+     0,
+     -47.84
+    ]
+   },
+   "implicitModifiers": [
+    {
+     "text": "[Projectile|Projectile] [Attack|Attacks] [Chain] an additional time",
+     "optional": false,
+     "statIds": [
+      "local_additional_attack_chain_chance_%"
+     ]
+    }
+   ],
+   "explicitModifiers": [
+    {
+     "text": "(207-292)% increased [Physical] Damage",
+     "optional": false,
+     "statIds": [
+      "local_physical_damage_+%",
+      "local_weapon_no_physical_damage"
+     ]
+    },
+    {
+     "text": "+(5.01-7.46)% to [Critical|Critical Hit] Chance",
+     "optional": false,
+     "statIds": [
+      "local_critical_strike_chance"
+     ]
+    },
+    {
+     "text": "[Hit|Hits] with this [MartialWeapon|Weapon] [Impale] 5 times",
+     "optional": false,
+     "statIds": [
+      "local_hits_with_this_weapon_inflict_X_impales"
+     ]
+    },
+    {
+     "text": "[Impale|Extracting] [Impale|Impales] causes you to recover 1% of [Impale|Extracted] damage as life over 4 seconds",
+     "optional": false,
+     "statIds": [
+      "recover_x%_of_damage_you_extract_from_impales_as_life_over_4_seconds"
+     ]
+    },
+    {
+     "text": "Targets you have [Impale|Extracted] [Impale] from cannot ever recover life",
+     "optional": false,
+     "statIds": [
+      "enemies_from_which_you_have_extracted_an_impale_cannot_recover_life"
+     ]
+    }
+   ],
+   "propertyModifiers": [
+    {
+     "text": "[Physical] Damage: (71-90)-(212-270)",
+     "optional": false
+    },
+    {
+     "text": "[Critical|Critical Hit] Chance: (20.01-22.46)%",
+     "optional": false
+    },
+    {
+     "text": "[Lightning|Lightning] Damage: 1-30",
+     "optional": true
+    },
+    {
+     "text": "Attacks per Second: (1.4-1.47)",
+     "optional": false
+    }
+   ],
+   "requirementModifiers": [
+    {
+     "text": "Level: 61",
+     "optional": false
+    },
+    {
+     "text": "[Dexterity|Dex]: 69",
+     "optional": false
+    },
+    {
+     "text": "[Intelligence|Int]: 49",
+     "optional": false
+    }
+   ],
+   "grantedSkillModifiers": [
+    {
+     "text": "Level (18-19) Batwing Brume",
+     "optional": false
+    }
+   ]
+  }
+ ]
+}

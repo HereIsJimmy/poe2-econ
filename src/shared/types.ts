@@ -1,0 +1,202 @@
+// ---- poe.ninja API DTOs (only the fields the app uses) ----
+
+export interface League {
+  id: string
+  name: string
+}
+
+export interface Sparkline {
+  /** Cumulative % change vs. 7 days ago, one entry per day; null = no data. */
+  data: (number | null)[]
+  totalChange: number | null
+}
+
+export interface CoreItem {
+  id: string
+  name: string
+  image: string
+  category: string
+  detailsId: string
+}
+
+/** Pricing context of an overview: every primaryValue is expressed in `primary`. */
+export interface Core {
+  primary: string
+  secondary: string
+  /** value in X = primaryValue * rates[X]; the rate of `primary` itself is implicit (1). */
+  rates: Record<string, number>
+  items: CoreItem[]
+}
+
+export interface ExchangeLine {
+  id: string
+  primaryValue: number
+  volumePrimaryValue?: number
+  maxVolumeCurrency?: string
+  maxVolumeRate?: number
+  /** lowercase "sparkline" on this endpoint */
+  sparkline?: Sparkline
+}
+
+export interface ExchangeItem {
+  id: string
+  name: string
+  image: string
+  category: string
+  detailsId: string
+}
+
+export interface ExchangeOverview {
+  core: Core
+  lines: ExchangeLine[]
+  items: ExchangeItem[]
+}
+
+export interface StashLine {
+  id: number
+  itemId?: string
+  detailsId: string
+  name: string
+  baseType?: string
+  variant?: string
+  category?: string
+  primaryValue: number
+  listingCount?: number
+  corrupted?: boolean
+  icon: string
+  /** capital L on this endpoint */
+  sparkLine?: Sparkline
+  [extra: string]: unknown
+}
+
+export interface StashOverview {
+  core: Core
+  lines: StashLine[]
+}
+
+export type Overview = ExchangeOverview | StashOverview
+
+// ---- Settings ----
+
+export type DisplayCurrency = 'exalted' | 'divine' | 'chaos'
+
+export interface Settings {
+  /** League id; null = use the first league returned by poe.ninja (current challenge league). */
+  league: string | null
+  displayCurrency: DisplayCurrency
+  /** In `lootCurrency`. Rows worth at least this much are highlighted as LOOT. */
+  lootThreshold: number
+  /** Currency the loot threshold is expressed in (independent of the display currency). */
+  lootCurrency: DisplayCurrency
+  /** In primary currency per hour; exchange rows below are dimmed as low confidence. */
+  minVolume: number
+  /** Stash rows with fewer listings are dimmed as low confidence. */
+  minListings: number
+  /** Optional contact appended to the User-Agent sent to poe.ninja. */
+  contact: string
+}
+
+// ---- Environments ----
+
+export type SourceKind = 'exchange' | 'stash'
+
+/** Regexes are case-insensitive. An item matches if ANY of the non-empty criteria match. */
+export interface ItemMatcher {
+  /** Exchange item id, or stash detailsId. */
+  ids?: string[]
+  /** Exact item names (case-insensitive). */
+  names?: string[]
+  nameRegex?: string
+  /** Matched against the exchange item image URL or the stash icon URL. */
+  imageRegex?: string
+}
+
+export interface EnvironmentSource {
+  kind: SourceKind
+  /** poe.ninja category type, e.g. "Expedition" or "UniqueWeapons". */
+  type: string
+  /** No include = the whole category. */
+  include?: ItemMatcher
+  /** Applied after include. */
+  exclude?: ItemMatcher
+}
+
+export interface Environment {
+  id: string
+  name: string
+  description?: string
+  sources: EnvironmentSource[]
+}
+
+// ---- Resolved data ----
+
+export interface Row {
+  /** kind:type:id */
+  key: string
+  kind: SourceKind
+  sourceType: string
+  categoryLabel: string
+  id: string
+  detailsId: string
+  name: string
+  baseType?: string
+  variant?: string
+  corrupted?: boolean
+  icon: string
+  /** In core.primary. */
+  valuePrimary: number
+  /** Traded per hour, in core.primary (exchange only). */
+  volumePrimary?: number
+  /** Stash only. */
+  listingCount?: number
+  change7d?: number
+  sparkline?: (number | null)[]
+}
+
+export interface SourceError {
+  /** kind:type */
+  source: string
+  message: string
+}
+
+export interface ResolveResult {
+  core: Core | null
+  rows: Row[]
+  errors: SourceError[]
+}
+
+export interface ResolvedEnvironment {
+  envId: string
+  league: string
+  core: Core | null
+  rows: Row[]
+  /** ISO timestamp of the oldest source fetch; null when every source failed. */
+  fetchedAt: string | null
+  /** True when any source was served from a stale cache after a failed refresh. */
+  stale: boolean
+  errors: SourceError[]
+}
+
+export interface ResolveRequest {
+  envId: string
+  league: string
+  force: boolean
+}
+
+export interface LeaguesResult {
+  leagues: League[]
+  fetchedAt: string
+  stale: boolean
+  error?: string
+}
+
+export interface OpenEnvironmentsResult {
+  path: string
+  error?: string
+}
+
+export interface EnvironmentsResult {
+  environments: Environment[]
+  /** Problems found while reading environments.json (invalid entries, duplicate ids, bad JSON). */
+  warnings: string[]
+}

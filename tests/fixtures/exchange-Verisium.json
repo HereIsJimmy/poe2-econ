@@ -1,0 +1,661 @@
+{
+ "core": {
+  "items": [
+   {
+    "id": "divine",
+    "name": "Divine Orb",
+    "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/currencymodvalues.webp",
+    "category": "Currency",
+    "detailsId": "divine-orb"
+   },
+   {
+    "id": "exalted",
+    "name": "Exalted Orb",
+    "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/currencyaddmodtorare.webp",
+    "category": "Currency",
+    "detailsId": "exalted-orb"
+   },
+   {
+    "id": "chaos",
+    "name": "Chaos Orb",
+    "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/currencyrerollrare.webp",
+    "category": "Currency",
+    "detailsId": "chaos-orb"
+   }
+  ],
+  "rates": {
+   "exalted": 193.5,
+   "chaos": 31.71
+  },
+  "primary": "divine",
+  "secondary": "chaos"
+ },
+ "lines": [
+  {
+   "id": "adaptive-alloy",
+   "primaryValue": 0.02198,
+   "volumePrimaryValue": 0.5641,
+   "maxVolumeCurrency": "exalted",
+   "maxVolumeRate": 0.2351,
+   "sparkline": {
+    "totalChange": 183.6,
+    "data": [
+     null,
+     null,
+     0,
+     -34.64,
+     -19.04,
+     80.94,
+     183.6
+    ]
+   }
+  },
+  {
+   "id": "celestial-alloy",
+   "primaryValue": 0.4465,
+   "volumePrimaryValue": 59.98,
+   "maxVolumeCurrency": "chaos",
+   "maxVolumeRate": 0.07064,
+   "sparkline": {
+    "totalChange": 230.3,
+    "data": [
+     null,
+     null,
+     0,
+     -13.7,
+     22.98,
+     75.46,
+     230.3
+    ]
+   }
+  },
+  {
+   "id": "expansive-alloy",
+   "primaryValue": 0.02819,
+   "volumePrimaryValue": 1.65,
+   "maxVolumeCurrency": "exalted",
+   "maxVolumeRate": 0.1833,
+   "sparkline": {
+    "totalChange": 260.2,
+    "data": [
+     null,
+     null,
+     0,
+     26.8,
+     66.63,
+     152.5,
+     260.2
+    ]
+   }
+  },
+  {
+   "id": "liquid-verisium",
+   "primaryValue": 0.06565,
+   "volumePrimaryValue": 189.7,
+   "maxVolumeCurrency": "divine",
+   "maxVolumeRate": 15.23,
+   "sparkline": {
+    "totalChange": -47.48,
+    "data": [
+     null,
+     null,
+     0,
+     2.75,
+     -24.09,
+     -40.1,
+     -47.48
+    ]
+   }
+  },
+  {
+   "id": "protective-alloy",
+   "primaryValue": 0.02275,
+   "volumePrimaryValue": 0.4513,
+   "maxVolumeCurrency": "exalted",
+   "maxVolumeRate": 0.2271,
+   "sparkline": {
+    "totalChange": 164.2,
+    "data": [
+     null,
+     null,
+     0,
+     -7.46,
+     20.57,
+     65.55,
+     164.2
+    ]
+   }
+  },
+  {
+   "id": "revered-starlit-ore",
+   "primaryValue": 0.03002,
+   "volumePrimaryValue": 0.1051,
+   "maxVolumeCurrency": "exalted",
+   "maxVolumeRate": 0.1721,
+   "sparkline": {
+    "totalChange": 117.9,
+    "data": [
+     null,
+     null,
+     null,
+     0,
+     2141,
+     328.6,
+     117.9
+    ]
+   }
+  },
+  {
+   "id": "runic-alloy",
+   "primaryValue": 0.01343,
+   "volumePrimaryValue": 0.9491,
+   "maxVolumeCurrency": "exalted",
+   "maxVolumeRate": 0.3848,
+   "sparkline": {
+    "totalChange": 379.8,
+    "data": [
+     null,
+     null,
+     0,
+     75.25,
+     273.9,
+     343.4,
+     379.8
+    ]
+   }
+  },
+  {
+   "id": "sovereign-alloy",
+   "primaryValue": 0.2325,
+   "volumePrimaryValue": 55.46,
+   "maxVolumeCurrency": "chaos",
+   "maxVolumeRate": 0.1356,
+   "sparkline": {
+    "totalChange": 176.5,
+    "data": [
+     null,
+     null,
+     0,
+     -15.87,
+     49.58,
+     87.75,
+     176.5
+    ]
+   }
+  },
+  {
+   "id": "swift-alloy",
+   "primaryValue": 0.01961,
+   "volumePrimaryValue": 4.45,
+   "maxVolumeCurrency": "exalted",
+   "maxVolumeRate": 0.2635,
+   "sparkline": {
+    "totalChange": 181.1,
+    "data": [
+     null,
+     null,
+     0,
+     12.23,
+     27.49,
+     57.11,
+     181.1
+    ]
+   }
+  },
+  {
+   "id": "the-runefathers-alloy",
+   "primaryValue": 0.2145,
+   "volumePrimaryValue": 15.01,
+   "maxVolumeCurrency": "chaos",
+   "maxVolumeRate": 0.1471,
+   "sparkline": {
+    "totalChange": -30.89,
+    "data": [
+     null,
+     null,
+     null,
+     0,
+     -51.47,
+     -20.15,
+     -30.89
+    ]
+   }
+  },
+  {
+   "id": "transcendent-alloy",
+   "primaryValue": 0.1625,
+   "volumePrimaryValue": 27.95,
+   "maxVolumeCurrency": "chaos",
+   "maxVolumeRate": 0.1941,
+   "sparkline": {
+    "totalChange": 92.15,
+    "data": [
+     null,
+     null,
+     0,
+     50.29,
+     89.8,
+     111.1,
+     92.15
+    ]
+   }
+  },
+  {
+   "id": "venerable-starlit-ore",
+   "primaryValue": 0.008529,
+   "volumePrimaryValue": 0.1464,
+   "maxVolumeCurrency": "exalted",
+   "maxVolumeRate": 0.6059,
+   "sparkline": {
+    "totalChange": 65.05,
+    "data": [
+     null,
+     null,
+     0,
+     0,
+     8.95,
+     1.47,
+     65.05
+    ]
+   }
+  },
+  {
+   "id": "veridical-starlit-ore",
+   "primaryValue": 0.03692,
+   "volumePrimaryValue": 0.8922,
+   "maxVolumeCurrency": "exalted",
+   "maxVolumeRate": 0.14,
+   "sparkline": {
+    "totalChange": 53.33,
+    "data": [
+     null,
+     null,
+     0,
+     -51.22,
+     345.2,
+     67.59,
+     53.33
+    ]
+   }
+  },
+  {
+   "id": "verisium",
+   "primaryValue": 0.00007423,
+   "volumePrimaryValue": 90.68,
+   "maxVolumeCurrency": "exalted",
+   "maxVolumeRate": 69.62,
+   "sparkline": {
+    "totalChange": 12.29,
+    "data": [
+     null,
+     null,
+     0,
+     -17.28,
+     -14.5,
+     -4.61,
+     12.29
+    ]
+   }
+  },
+  {
+   "id": "cyclonic-alloy",
+   "primaryValue": 0.01261,
+   "volumePrimaryValue": 0.6873,
+   "maxVolumeCurrency": "exalted",
+   "maxVolumeRate": 0.4098,
+   "sparkline": {
+    "totalChange": 126.6,
+    "data": [
+     null,
+     null,
+     0,
+     -11.16,
+     29.54,
+     191.6,
+     126.6
+    ]
+   }
+  },
+  {
+   "id": "exceptional-verisium",
+   "primaryValue": 0.006308,
+   "volumePrimaryValue": 18.75,
+   "maxVolumeCurrency": "exalted",
+   "maxVolumeRate": 0.8191,
+   "sparkline": {
+    "totalChange": -56.29,
+    "data": [
+     null,
+     null,
+     0,
+     -37.67,
+     -51.61,
+     -50.79,
+     -56.29
+    ]
+   }
+  },
+  {
+   "id": "medveds-crest-of-the-circle",
+   "primaryValue": 0.001847,
+   "volumePrimaryValue": 1.55,
+   "maxVolumeCurrency": "exalted",
+   "maxVolumeRate": 2.8,
+   "sparkline": {
+    "totalChange": -92.84,
+    "data": [
+     null,
+     null,
+     0,
+     -78.17,
+     -86.49,
+     -89.75,
+     -92.84
+    ]
+   }
+  },
+  {
+   "id": "mystic-alloy",
+   "primaryValue": 0.02733,
+   "volumePrimaryValue": 2.7,
+   "maxVolumeCurrency": "exalted",
+   "maxVolumeRate": 0.1891,
+   "sparkline": {
+    "totalChange": 125.3,
+    "data": [
+     null,
+     null,
+     0,
+     3.72,
+     49.97,
+     71.71,
+     125.3
+    ]
+   }
+  },
+  {
+   "id": "olroths-crest-of-the-sun",
+   "primaryValue": 0.03622,
+   "volumePrimaryValue": 3.57,
+   "maxVolumeCurrency": "exalted",
+   "maxVolumeRate": 0.1427,
+   "sparkline": {
+    "totalChange": 29.13,
+    "data": [
+     null,
+     null,
+     0,
+     -13,
+     1.38,
+     31.58,
+     29.13
+    ]
+   }
+  },
+  {
+   "id": "prismatic-alloy",
+   "primaryValue": 0.01953,
+   "volumePrimaryValue": 2.39,
+   "maxVolumeCurrency": "exalted",
+   "maxVolumeRate": 0.2646,
+   "sparkline": {
+    "totalChange": 27.9,
+    "data": [
+     null,
+     null,
+     0,
+     -21.63,
+     6.41,
+     22.87,
+     27.9
+    ]
+   }
+  },
+  {
+   "id": "the-runebinders-alloy",
+   "primaryValue": 0.09836,
+   "volumePrimaryValue": 1.92,
+   "maxVolumeCurrency": "exalted",
+   "maxVolumeRate": 0.05254,
+   "sparkline": {
+    "totalChange": 60.87,
+    "data": [
+     null,
+     null,
+     0,
+     38.56,
+     37.01,
+     42.51,
+     60.87
+    ]
+   }
+  },
+  {
+   "id": "uhtreds-crest-of-the-chalice",
+   "primaryValue": 0.0132,
+   "volumePrimaryValue": 2.29,
+   "maxVolumeCurrency": "exalted",
+   "maxVolumeRate": 0.3915,
+   "sparkline": {
+    "totalChange": -70.15,
+    "data": [
+     null,
+     null,
+     0,
+     -68.53,
+     -69.44,
+     -69.73,
+     -70.15
+    ]
+   }
+  },
+  {
+   "id": "voranas-crest-of-the-scythe",
+   "primaryValue": 0.003799,
+   "volumePrimaryValue": 1.32,
+   "maxVolumeCurrency": "exalted",
+   "maxVolumeRate": 1.36,
+   "sparkline": {
+    "totalChange": -79.67,
+    "data": [
+     null,
+     null,
+     0,
+     -58.2,
+     -70.86,
+     -70.58,
+     -79.67
+    ]
+   }
+  },
+  {
+   "id": "warding-starlit-ore",
+   "primaryValue": 0.03416,
+   "volumePrimaryValue": 1.58,
+   "maxVolumeCurrency": "exalted",
+   "maxVolumeRate": 0.1513,
+   "sparkline": {
+    "totalChange": -12.46,
+    "data": [
+     null,
+     null,
+     0,
+     -65.82,
+     -52.04,
+     -43.06,
+     -12.46
+    ]
+   }
+  }
+ ],
+ "items": [
+  {
+   "id": "adaptive-alloy",
+   "name": "Adaptive Alloy",
+   "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/chippedverisium.webp",
+   "category": "Verisium",
+   "detailsId": "adaptive-alloy"
+  },
+  {
+   "id": "celestial-alloy",
+   "name": "Celestial Alloy",
+   "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/alloy4.webp",
+   "category": "Verisium",
+   "detailsId": "celestial-alloy"
+  },
+  {
+   "id": "expansive-alloy",
+   "name": "Expansive Alloy",
+   "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/standardverisium.webp",
+   "category": "Verisium",
+   "detailsId": "expansive-alloy"
+  },
+  {
+   "id": "liquid-verisium",
+   "name": "Liquid Verisium",
+   "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/liquidmetalverisium.webp",
+   "category": "Verisium",
+   "detailsId": "liquid-verisium"
+  },
+  {
+   "id": "protective-alloy",
+   "name": "Protective Alloy",
+   "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/impureverisium.webp",
+   "category": "Verisium",
+   "detailsId": "protective-alloy"
+  },
+  {
+   "id": "revered-starlit-ore",
+   "name": "Revered Starlit Ore",
+   "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/verisiumore_starlit_2x4_armour.webp",
+   "category": "Verisium",
+   "detailsId": "revered-starlit-ore"
+  },
+  {
+   "id": "runic-alloy",
+   "name": "Runic Alloy",
+   "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/scrapverisium.webp",
+   "category": "Verisium",
+   "detailsId": "runic-alloy"
+  },
+  {
+   "id": "sovereign-alloy",
+   "name": "Sovereign Alloy",
+   "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/alloy1.webp",
+   "category": "Verisium",
+   "detailsId": "sovereign-alloy"
+  },
+  {
+   "id": "swift-alloy",
+   "name": "Swift Alloy",
+   "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/pureverisium.webp",
+   "category": "Verisium",
+   "detailsId": "swift-alloy"
+  },
+  {
+   "id": "the-runefathers-alloy",
+   "name": "The Runefather's Alloy",
+   "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/alloy3.webp",
+   "category": "Verisium",
+   "detailsId": "the-runefathers-alloy"
+  },
+  {
+   "id": "transcendent-alloy",
+   "name": "Transcendent Alloy",
+   "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/alloy5.webp",
+   "category": "Verisium",
+   "detailsId": "transcendent-alloy"
+  },
+  {
+   "id": "venerable-starlit-ore",
+   "name": "Venerable Starlit Ore",
+   "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/verisiumore_starlit_2x3.webp",
+   "category": "Verisium",
+   "detailsId": "venerable-starlit-ore"
+  },
+  {
+   "id": "veridical-starlit-ore",
+   "name": "Veridical Starlit Ore",
+   "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/verisiumore_starlit_1x1.webp",
+   "category": "Verisium",
+   "detailsId": "veridical-starlit-ore"
+  },
+  {
+   "id": "verisium",
+   "name": "Verisium",
+   "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/refinedverisium.webp",
+   "category": "Verisium",
+   "detailsId": "verisium"
+  },
+  {
+   "id": "cyclonic-alloy",
+   "name": "Cyclonic Alloy",
+   "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/imbuedverisium.webp",
+   "category": "Verisium",
+   "detailsId": "cyclonic-alloy"
+  },
+  {
+   "id": "exceptional-verisium",
+   "name": "Exceptional Verisium",
+   "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/perfectverisium.webp",
+   "category": "Verisium",
+   "detailsId": "exceptional-verisium"
+  },
+  {
+   "id": "medveds-crest-of-the-circle",
+   "name": "Medved's Crest of the Circle",
+   "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/uhtredcrest.webp",
+   "category": "Verisium",
+   "detailsId": "medveds-crest-of-the-circle"
+  },
+  {
+   "id": "mystic-alloy",
+   "name": "Mystic Alloy",
+   "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/celestialverisium.webp",
+   "category": "Verisium",
+   "detailsId": "mystic-alloy"
+  },
+  {
+   "id": "olroths-crest-of-the-sun",
+   "name": "Olroth's Crest of the Sun",
+   "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/olrothcrest.webp",
+   "category": "Verisium",
+   "detailsId": "olroths-crest-of-the-sun"
+  },
+  {
+   "id": "prismatic-alloy",
+   "name": "Prismatic Alloy",
+   "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/sovereignverisium.webp",
+   "category": "Verisium",
+   "detailsId": "prismatic-alloy"
+  },
+  {
+   "id": "the-runebinders-alloy",
+   "name": "The Runebinder's Alloy",
+   "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/alloy2.webp",
+   "category": "Verisium",
+   "detailsId": "the-runebinders-alloy"
+  },
+  {
+   "id": "uhtreds-crest-of-the-chalice",
+   "name": "Uhtred's Crest of the Chalice",
+   "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/medvedcrest.webp",
+   "category": "Verisium",
+   "detailsId": "uhtreds-crest-of-the-chalice"
+  },
+  {
+   "id": "voranas-crest-of-the-scythe",
+   "name": "Vorana's Crest of the Scythe",
+   "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/voranacrest.webp",
+   "category": "Verisium",
+   "detailsId": "voranas-crest-of-the-scythe"
+  },
+  {
+   "id": "warding-starlit-ore",
+   "name": "Warding Starlit Ore",
+   "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/verisiumore_starlit_2x4_weapon.webp",
+   "category": "Verisium",
+   "detailsId": "warding-starlit-ore"
+  }
+ ]
+}

@@ -1,0 +1,80 @@
+:root {
+  --bg: #14110f;
+  --bg-elev: #1b1714;
+  --bg-panel: #221d19;
+  --bg-hover: #2b2420;
+  --border: #3a3029;
+  --text: #d9cfc0;
+  --text-dim: #8f8272;
+  --gold: #c8a35a;
+  --gold-bright: #e8c872;
+  --gold-bg: rgba(200, 163, 90, 0.12);
+  --up: #6fbf6f;
+  --down: #d9625a;
+  --warn: #d9a441;
+  --radius: 4px;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  overflow: hidden;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 4px 8px;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--gold);
+  color: var(--gold-bright);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+input:focus,
+select:focus,
+button:focus-visible {
+  outline: 1px solid var(--gold);
+  outline-offset: 0;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 5px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}

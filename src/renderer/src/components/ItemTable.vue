@@ -1,0 +1,392 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { convertValue, formatNumber, formatPercent } from '@shared/format'
+import type { ResolvedEnvironment, Row } from '@shared/types'
+import { useAppStore } from '../stores/app'
+import Sparkline from './Sparkline.vue'
+
+const props = defineProps<{ resolved: ResolvedEnvironment }>()
+const store = useAppStore()
+
+type SortKey = 'name' | 'value' | 'volume' | 'change'
+const sortKey = ref<SortKey>('value')
+const sortDir = ref<'asc' | 'desc'>('desc')
+const filter = ref('')
+const activeCats = ref<Set<string>>(new Set())
+
+const core = computed(() => props.resolved.core)
+const settings = computed(() => store.settings)
+
+const categories = computed(() => {
+  const counts = new Map<string, number>()
+  for (const r of props.resolved.rows) counts.set(r.categoryLabel, (counts.get(r.categoryLabel) ?? 0) + 1)
+  return [...counts.entries()].map(([label, count]) => ({ label, count }))
+})
+
+// A chip can outlive its category (environment or league switch): drop it so it cannot hide every row.
+watch(categories, (cats) => {
+  const present = new Set(cats.map((c) => c.label))
+  const kept = [...activeCats.value].filter((c) => present.has(c))
+  if (kept.length !== activeCats.value.size) activeCats.value = new Set(kept)
+})
+
+function currencyIcon(id: string): string | undefined {
+  return core.value?.items.find((i) => i.id === id)?.image
+}
+const displayIcon = computed(() => currencyIcon(settings.value.displayCurrency))
+const primaryIcon = computed(() => (core.value ? currencyIcon(core.value.primary) : undefined))
+
+function displayValue(r: Row): number | null {
+  return core.value ? convertValue(r.valuePrimary, core.value, settings.value.displayCurrency) : null
+}
+function isLoot(r: Row): boolean {
+  const v = core.value ? convertValue(r.valuePrimary, core.value, settings.value.lootCurrency) : null
+  return v !== null && v >= settings.value.lootThreshold
+}
+function lowConfidence(r: Row): string | null {
+  if (r.kind === 'exchange' && r.volumePrimary !== undefined && r.volumePrimary < settings.value.minVolume)
+    return `Low confidence: only ${formatNumber(r.volumePrimary)} ${core.value?.primary ?? ''} traded per hour (minimum ${formatNumber(settings.value.minVolume)})`
+  if (r.kind === 'stash' && r.listingCount !== undefined && r.listingCount < settings.value.minListings)
+    return `Low confidence: only ${r.listingCount} listings (minimum ${settings.value.minListings})`
+  return null
+}
+function valueTitle(r: Row): string {
+  if (!core.value) return ''
+  const parts = (['divine', 'exalted', 'chaos'] as const).map((c) => {
+    const v = convertValue(r.valuePrimary, core.value!, c)
+    return v === null ? null : `${formatNumber(v)} ${c}`
+  })
+  return parts.filter(Boolean).join(' = ')
+}
+function volumeSortValue(r: Row): number {
+  return r.kind === 'exchange' ? (r.volumePrimary ?? -1) : (r.listingCount ?? -1)
+}
+
+const rows = computed(() => {
+  const q = filter.value.trim().toLowerCase()
+  const present = new Set(categories.value.map((c) => c.label))
+  const cats = new Set([...activeCats.value].filter((c) => present.has(c)))
+  let list = props.resolved.rows.filter((r) => {
+    if (cats.size && !cats.has(r.categoryLabel)) return false
+    if (!q) return true
+    return [r.name, r.baseType, r.variant, r.categoryLabel].some((s) => s?.toLowerCase().includes(q))
+  })
+  const dir = sortDir.value === 'asc' ? 1 : -1
+  const key = sortKey.value
+  list = [...list].sort((a, b) => {
+    if (key === 'name') return a.name.localeCompare(b.name) * dir
+    const av = key === 'value' ? a.valuePrimary : key === 'volume' ? volumeSortValue(a) : (a.change7d ?? -Infinity)
+    const bv = key === 'value' ? b.valuePrimary : key === 'volume' ? volumeSortValue(b) : (b.change7d ?? -Infinity)
+    return av === bv ? a.name.localeCompare(b.name) : (av - bv) * dir
+  })
+  return list
+})
+
+const lootCount = computed(() => props.resolved.rows.filter(isLoot).length)
+
+function sortBy(k: SortKey): void {
+  if (sortKey.value === k) sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc'
+  else {
+    sortKey.value = k
+    sortDir.value = k === 'name' ? 'asc' : 'desc'
+  }
+}
+function arrow(k: SortKey): string {
+  return sortKey.value === k ? (sortDir.value === 'asc' ? '▲' : '▼') : ''
+}
+function toggleCat(label: string): void {
+  const s = new Set(activeCats.value)
+  if (s.has(label)) s.delete(label)
+  else s.add(label)
+  activeCats.value = s
+}
+</script>
+
+<template>
+  <section class="wrap">
+    <div v-if="store.error" class="banner err">{{ store.error }}</div>
+    <div v-if="resolved.errors.length" class="banner" :class="resolved.stale && resolved.rows.length ? 'warn' : 'err'">
+      <div v-for="(e, i) in resolved.errors" :key="i">{{ e.source }}: {{ e.message }}</div>
+    </div>
+
+    <div class="tools">
+      <input v-model="filter" class="search" type="search" placeholder="Filter by name..." />
+      <div class="chips">
+        <button
+          v-for="c in categories"
+          :key="c.label"
+          class="chip"
+          :class="{ on: activeCats.has(c.label) }"
+          @click="toggleCat(c.label)"
+        >
+          {{ c.label }} <span class="n">{{ c.count }}</span>
+        </button>
+      </div>
+      <span class="summary">{{ rows.length }} items &middot; {{ lootCount }} worth looting</span>
+    </div>
+
+    <div v-if="!resolved.rows.length" class="empty">No items found for this environment in {{ resolved.league }}.</div>
+    <div v-else-if="!rows.length" class="empty">No items match the current filter.</div>
+    <div v-else class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th class="icon-col" />
+            <th class="sortable" @click="sortBy('name')">Item {{ arrow('name') }}</th>
+            <th class="sortable num" @click="sortBy('value')">
+              Value ({{ settings.displayCurrency }}) {{ arrow('value') }}
+            </th>
+            <th class="sortable num" @click="sortBy('volume')">Volume/h &middot; Listings {{ arrow('volume') }}</th>
+            <th class="sortable" @click="sortBy('change')">7 days {{ arrow('change') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="r in rows"
+            :key="r.key"
+            :class="{ loot: isLoot(r), dim: lowConfidence(r) !== null }"
+            :title="lowConfidence(r) ?? undefined"
+          >
+            <td class="icon-col"><img :src="r.icon" alt="" width="32" height="32" loading="lazy" /></td>
+            <td>
+              <div class="name">
+                {{ r.name }}
+                <span v-if="isLoot(r)" class="loot-badge">LOOT</span>
+                <span v-if="r.corrupted" class="corrupted">corrupted</span>
+              </div>
+              <div class="sub">
+                <span class="cat">{{ r.categoryLabel }}</span>
+                <span v-if="r.baseType || r.variant" class="base">
+                  {{ [r.baseType, r.variant].filter(Boolean).join(' - ') }}
+                </span>
+              </div>
+            </td>
+            <td class="num" :title="valueTitle(r)">
+              <span class="val">
+                {{ displayValue(r) === null ? '-' : formatNumber(displayValue(r)!) }}
+                <img v-if="displayIcon" :src="displayIcon" alt="" class="cur" width="18" height="18" />
+              </span>
+            </td>
+            <td class="num">
+              <template v-if="r.kind === 'exchange'">
+                <span v-if="r.volumePrimary !== undefined">
+                  {{ formatNumber(r.volumePrimary) }}
+                  <img v-if="primaryIcon" :src="primaryIcon" alt="" class="cur" width="14" height="14" />
+                </span>
+                <span v-else class="dimtext">-</span>
+              </template>
+              <template v-else>
+                <span v-if="r.listingCount !== undefined">{{ r.listingCount }} listed</span>
+                <span v-else class="dimtext">-</span>
+              </template>
+            </td>
+            <td>
+              <div class="trend">
+                <Sparkline :data="r.sparkline" :change="r.change7d" />
+                <span
+                  v-if="r.change7d !== undefined"
+                  class="pct"
+                  :class="r.change7d > 0 ? 'up' : r.change7d < 0 ? 'down' : ''"
+                >
+                  {{ formatPercent(r.change7d) }}
+                </span>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.wrap {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+.banner {
+  padding: 6px 14px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.banner.err {
+  background: rgba(217, 98, 90, 0.12);
+  color: var(--down);
+}
+.banner.warn {
+  background: rgba(217, 164, 65, 0.1);
+  color: var(--warn);
+}
+.tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.search {
+  width: 220px;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1;
+}
+.chip {
+  border-radius: 12px;
+  padding: 2px 10px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.chip .n {
+  opacity: 0.7;
+}
+.chip.on {
+  border-color: var(--gold);
+  background: var(--gold-bg);
+  color: var(--gold-bright);
+}
+.summary {
+  color: var(--text-dim);
+  font-size: 12px;
+}
+.empty {
+  margin: 48px auto;
+  color: var(--text-dim);
+}
+.scroll {
+  flex: 1;
+  overflow: auto;
+  min-height: 0;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  text-align: left;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--gold);
+  background: var(--bg-elev);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+  user-select: none;
+}
+th.sortable {
+  cursor: pointer;
+}
+th.sortable:hover {
+  color: var(--gold-bright);
+}
+td {
+  padding: 5px 12px;
+  border-bottom: 1px solid #251f1a;
+  vertical-align: middle;
+}
+.num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+th.num {
+  text-align: right;
+}
+.icon-col {
+  width: 52px;
+  padding-right: 0;
+}
+.icon-col img {
+  display: block;
+  object-fit: contain;
+}
+tbody tr:hover {
+  background: var(--bg-hover);
+}
+tr.loot {
+  background: var(--gold-bg);
+  box-shadow: inset 3px 0 0 var(--gold);
+}
+tr.loot:hover {
+  background: rgba(200, 163, 90, 0.2);
+}
+tr.dim td {
+  opacity: 0.5;
+}
+.name {
+  font-weight: 600;
+}
+.loot-badge {
+  margin-left: 6px;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  color: #1a1408;
+  background: var(--gold);
+  border-radius: 3px;
+}
+.corrupted {
+  margin-left: 6px;
+  font-size: 11px;
+  color: var(--down);
+}
+.sub {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 1px;
+}
+.cat {
+  font-size: 10px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text-dim);
+}
+.base {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.val {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+  color: var(--gold-bright);
+}
+.cur {
+  vertical-align: middle;
+  object-fit: contain;
+}
+.dimtext {
+  color: var(--text-dim);
+}
+.trend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pct {
+  min-width: 52px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-dim);
+}
+.pct.up {
+  color: var(--up);
+}
+.pct.down {
+  color: var(--down);
+}
+</style>

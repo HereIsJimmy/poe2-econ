@@ -1,0 +1,216 @@
+import { findCategory } from './categories'
+import type { Environment, EnvironmentSource, ItemMatcher } from './types'
+
+export const BUILTIN_ENVIRONMENTS: Environment[] = [
+  {
+    id: 'expedition',
+    name: 'Expedition',
+    description: 'Fluxes, logbooks, Verisium alloys and ores, crests, Emergent augments, Sagas and the Reliquary Key.',
+    sources: [
+      { kind: 'exchange', type: 'Expedition' },
+      { kind: 'exchange', type: 'Verisium' },
+      { kind: 'exchange', type: 'Runes', include: { imageRegex: '/expedition' } },
+      { kind: 'exchange', type: 'Ritual', include: { imageRegex: 'specialexpeditionpage' } },
+      { kind: 'exchange', type: 'Fragments', include: { imageRegex: 'expedition' } }
+    ]
+  }
+]
+
+/** Content written to <userData>/environments.json when it does not exist (JSON with comments). */
+export const ENVIRONMENTS_FILE_TEMPLATE = `// poe2-econ custom environments (JSON with // and /* */ comments allowed).
+// An entry with the same "id" as a built-in environment overrides it.
+// Remove the leading "//" of the example below to enable it, then restart or refresh the app.
+//
+// Each source is one poe.ninja category ("kind": "exchange" | "stash"; "type" as in the README).
+// Without "include" the whole category is used; "exclude" is applied after "include".
+// A matcher matches an item if ANY of its criteria match (regexes are case-insensitive):
+//   ids        exchange id / stash detailsId
+//   names      exact item names
+//   nameRegex  regex on the item name
+//   imageRegex regex on the item image / icon URL
+[
+  // {
+  //   "id": "my-breach",
+  //   "name": "Breach (mine)",
+  //   "description": "Catalysts plus a few fragments",
+  //   "sources": [
+  //     { "kind": "exchange", "type": "Breach" },
+  //     {
+  //       "kind": "exchange",
+  //       "type": "Fragments",
+  //       "include": { "nameRegex": "breach" },
+  //       "exclude": { "names": ["Breachlord Sac"] }
+  //     }
+  //   ]
+  // }
+]
+`
+
+/** Removes // and /* *\/ comments outside of string literals. */
+export function stripJsonComments(text: string): string {
+  let out = ''
+  let i = 0
+  let inString = false
+  while (i < text.length) {
+    const c = text[i]
+    const n = text[i + 1]
+    if (inString) {
+      out += c
+      if (c === '\\' && i + 1 < text.length) {
+        out += n
+        i += 2
+        continue
+      }
+      if (c === '"') inString = false
+      i++
+    } else if (c === '"') {
+      inString = true
+      out += c
+      i++
+    } else if (c === '/' && n === '/') {
+      while (i < text.length && text[i] !== '\n') i++
+    } else if (c === '/' && n === '*') {
+      i += 2
+      while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) i++
+      i += 2
+    } else {
+      out += c
+      i++
+    }
+  }
+  return out
+}
+
+/** Removes commas that directly precede `]` or `}` (outside strings). Expects comment-free text. */
+export function stripTrailingCommas(text: string): string {
+  let out = ''
+  let inString = false
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (inString) {
+      out += c
+      if (c === '\\' && i + 1 < text.length) out += text[++i]
+      else if (c === '"') inString = false
+    } else if (c === '"') {
+      inString = true
+      out += c
+    } else if (c === ',') {
+      let j = i + 1
+      while (j < text.length && /\s/.test(text[j])) j++
+      if (text[j] === ']' || text[j] === '}') continue
+      out += c
+    } else {
+      out += c
+    }
+  }
+  return out
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v)
+
+const isStringArray = (v: unknown): v is string[] =>
+  Array.isArray(v) && v.every((x) => typeof x === 'string')
+
+function validateMatcher(raw: unknown, where: string): { matcher?: ItemMatcher; error?: string } {
+  if (!isObj(raw)) return { error: `${where} must be an object` }
+  const m: ItemMatcher = {}
+  if (raw.ids !== undefined) {
+    if (!isStringArray(raw.ids)) return { error: `${where}.ids must be an array of strings` }
+    m.ids = raw.ids
+  }
+  if (raw.names !== undefined) {
+    if (!isStringArray(raw.names)) return { error: `${where}.names must be an array of strings` }
+    m.names = raw.names
+  }
+  for (const k of ['nameRegex', 'imageRegex'] as const) {
+    const v = raw[k]
+    if (v === undefined) continue
+    if (typeof v !== 'string') return { error: `${where}.${k} must be a string` }
+    try {
+      new RegExp(v, 'i')
+    } catch {
+      return { error: `${where}.${k} is not a valid regular expression` }
+    }
+    m[k] = v
+  }
+  return { matcher: m }
+}
+
+export function validateEnvironment(raw: unknown): { env?: Environment; error?: string } {
+  if (!isObj(raw)) return { error: 'entry is not an object' }
+  if (typeof raw.id !== 'string' || !raw.id.trim()) return { error: 'missing "id"' }
+  if (typeof raw.name !== 'string' || !raw.name.trim()) return { error: 'missing "name"' }
+  if (raw.description !== undefined && typeof raw.description !== 'string')
+    return { error: '"description" must be a string' }
+  if (!Array.isArray(raw.sources) || raw.sources.length === 0)
+    return { error: '"sources" must be a non-empty array' }
+  const sources: EnvironmentSource[] = []
+  for (const [i, s] of raw.sources.entries()) {
+    const where = `sources[${i}]`
+    if (!isObj(s)) return { error: `${where} must be an object` }
+    if (s.kind !== 'exchange' && s.kind !== 'stash') return { error: `${where}.kind must be "exchange" or "stash"` }
+    if (typeof s.type !== 'string' || !findCategory(s.kind, s.type))
+      return { error: `${where}.type "${String(s.type)}" is not a known ${s.kind} category` }
+    const src: EnvironmentSource = { kind: s.kind, type: s.type }
+    for (const k of ['include', 'exclude'] as const) {
+      if (s[k] === undefined) continue
+      const r = validateMatcher(s[k], `${where}.${k}`)
+      if (r.error) return { error: r.error }
+      src[k] = r.matcher
+    }
+    sources.push(src)
+  }
+  const env: Environment = { id: raw.id.trim(), name: raw.name.trim(), sources }
+  if (raw.description) env.description = raw.description
+  return { env }
+}
+
+/** Parses the user's environments file; invalid entries are skipped and reported through `warn`. */
+const withoutBom = (t: string): string => (t.charCodeAt(0) === 0xfeff ? t.slice(1) : t)
+
+export function parseUserEnvironments(text: string, warn: (msg: string) => void = () => {}): Environment[] {
+  let data: unknown
+  try {
+    data = JSON.parse(stripTrailingCommas(stripJsonComments(withoutBom(text))))
+  } catch (e) {
+    warn(`environments.json is not valid JSON: ${(e as Error).message}`)
+    return []
+  }
+  if (!Array.isArray(data)) {
+    warn('environments.json must contain an array of environments')
+    return []
+  }
+  const out: Environment[] = []
+  const seen = new Set<string>()
+  for (const [i, raw] of data.entries()) {
+    const r = validateEnvironment(raw)
+    if (!r.env) {
+      warn(`environments.json entry #${i}: ${r.error}`)
+    } else if (seen.has(r.env.id)) {
+      warn(`environments.json entry #${i}: duplicate id "${r.env.id}" ignored (the first occurrence wins)`)
+    } else {
+      seen.add(r.env.id)
+      out.push(r.env)
+    }
+  }
+  return out
+}
+
+/**
+ * A user entry with the same id replaces the built-in (keeping its position); new ids are appended.
+ * If the user list repeats an id, the first occurrence wins.
+ */
+export function mergeEnvironments(builtins: Environment[], user: Environment[]): Environment[] {
+  const byId = new Map<string, Environment>()
+  for (const e of user) if (!byId.has(e.id)) byId.set(e.id, e)
+  const merged = builtins.map((b) => byId.get(b.id) ?? b)
+  const known = new Set(builtins.map((b) => b.id))
+  const seen = new Set<string>()
+  for (const u of user) {
+    if (known.has(u.id) || seen.has(u.id)) continue
+    seen.add(u.id)
+    merged.push(u)
+  }
+  return merged
+}

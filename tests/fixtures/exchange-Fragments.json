@@ -1,0 +1,141 @@
+{
+ "core": {
+  "items": [
+   {
+    "id": "divine",
+    "name": "Divine Orb",
+    "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/currencymodvalues.webp",
+    "category": "Currency",
+    "detailsId": "divine-orb"
+   },
+   {
+    "id": "exalted",
+    "name": "Exalted Orb",
+    "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/currencyaddmodtorare.webp",
+    "category": "Currency",
+    "detailsId": "exalted-orb"
+   },
+   {
+    "id": "chaos",
+    "name": "Chaos Orb",
+    "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/currencyrerollrare.webp",
+    "category": "Currency",
+    "detailsId": "chaos-orb"
+   }
+  ],
+  "rates": {
+   "exalted": 193.5,
+   "chaos": 31.71
+  },
+  "primary": "divine",
+  "secondary": "chaos"
+ },
+ "lines": [
+  {
+   "id": "an-audience-with-the-king",
+   "primaryValue": 1.2,
+   "volumePrimaryValue": 998.5,
+   "maxVolumeCurrency": "chaos",
+   "maxVolumeRate": 0.02637,
+   "sparkline": {
+    "totalChange": 483.4,
+    "data": [
+     null,
+     null,
+     0,
+     216.1,
+     319.8,
+     412.4,
+     483.4
+    ]
+   }
+  },
+  {
+   "id": "azmeri-reliquary-key",
+   "primaryValue": 66.5,
+   "volumePrimaryValue": 44.33,
+   "maxVolumeCurrency": "divine",
+   "maxVolumeRate": 0.01504,
+   "sparkline": {
+    "totalChange": 379.3,
+    "data": [
+     null,
+     null,
+     null,
+     0,
+     106.6,
+     236.9,
+     379.3
+    ]
+   }
+  },
+  {
+   "id": "breachlord-sac",
+   "primaryValue": 4.29,
+   "volumePrimaryValue": 845.2,
+   "maxVolumeCurrency": "divine",
+   "maxVolumeRate": 0.2329,
+   "sparkline": {
+    "totalChange": 55.32,
+    "data": [
+     null,
+     null,
+     null,
+     0,
+     53.51,
+     69.44,
+     55.32
+    ]
+   }
+  },
+  {
+   "id": "olroths-reliquary-key",
+   "primaryValue": 2.75,
+   "volumePrimaryValue": 1.83,
+   "maxVolumeCurrency": "divine",
+   "maxVolumeRate": 0.3636,
+   "sparkline": {
+    "totalChange": 113.9,
+    "data": [
+     null,
+     null,
+     null,
+     null,
+     0,
+     29.63,
+     113.9
+    ]
+   }
+  }
+ ],
+ "items": [
+  {
+   "id": "an-audience-with-the-king",
+   "name": "An Audience with the King",
+   "image": "https://assets.poe.ninja/poe2/items/mapfragment/voodookingeffigy.webp",
+   "category": "Fragments",
+   "detailsId": "an-audience-with-the-king"
+  },
+  {
+   "id": "azmeri-reliquary-key",
+   "name": "Azmeri Reliquary Key",
+   "image": "https://assets.poe.ninja/poe2/items/vaultkey/twilightorderreliquarykeyazmeri.webp",
+   "category": "Fragments",
+   "detailsId": "azmeri-reliquary-key"
+  },
+  {
+   "id": "breachlord-sac",
+   "name": "Breachlord Sac",
+   "image": "https://assets.poe.ninja/poe2/items/mapfragment/breachlordsac.webp",
+   "category": "Fragments",
+   "detailsId": "breachlord-sac"
+  },
+  {
+   "id": "olroths-reliquary-key",
+   "name": "Olroth's Reliquary Key",
+   "image": "https://assets.poe.ninja/poe2/items/vaultkey/twilightorderreliquarykeyexpedition.webp",
+   "category": "Fragments",
+   "detailsId": "olroths-reliquary-key"
+  }
+ ]
+}
