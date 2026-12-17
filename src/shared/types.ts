@@ -134,6 +134,8 @@ export interface Environment {
   id: string
   name: string
   description?: string
+  /** Image URL shown next to the name in the sidebar (https on assets.poe.ninja or web.poecdn.com, the hosts the page's CSP allows). */
+  icon?: string
   sources: EnvironmentSource[]
 }
 

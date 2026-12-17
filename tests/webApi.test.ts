@@ -151,7 +151,7 @@ describe('web api: network', () => {
   it('rejects an unknown environment id without a request', async () => {
     const { api, calls } = setup()
     await expect(api.resolveEnvironment({ envId: 'nope', league: 'Standard', force: false })).rejects.toThrow(
-      /Unknown environment "nope"/
+      /Unknown category "nope"/
     )
     expect(calls).toHaveLength(0)
   })

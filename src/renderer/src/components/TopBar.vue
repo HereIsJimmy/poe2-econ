@@ -80,7 +80,7 @@ async function onApplyToAll(): Promise<void> {
       </select>
     </label>
 
-    <label class="field" title="Rows worth at least this much (in the chosen currency) are marked LOOT">
+    <label class="field" title="Rows worth at least this much (in the chosen currency) are highlighted">
       Loot &ge;
       <input
         class="num"
@@ -98,15 +98,15 @@ async function onApplyToAll(): Promise<void> {
     <button
       class="apply-all"
       :disabled="!store.canApplyViewToAll"
-      title="Use this environment's currency and loot filter for all environments (including ones added later) and drop the per-environment overrides"
+      title="Use this category's currency and loot filter for all categories (including ones added later) and drop the per-category overrides"
       @click="onApplyToAll"
     >
-      Set to All environments
+      Set to All categories
     </button>
     <span
       v-if="store.hasCustomView"
       class="custom"
-      title="This environment has its own currency and loot filter; the other environments use the defaults"
+      title="This category has its own currency and loot filter; the other categories use the defaults"
     >
       custom
     </span>

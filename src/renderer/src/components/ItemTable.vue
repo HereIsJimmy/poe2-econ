@@ -136,7 +136,7 @@ function toggleCat(label: string): void {
       <span class="summary">{{ rows.length }} items &middot; {{ lootCount }} worth looting</span>
     </div>
 
-    <div v-if="!resolved.rows.length" class="empty">No items found for this environment in {{ resolved.league }}.</div>
+    <div v-if="!resolved.rows.length" class="empty">No items found for this category in {{ resolved.league }}.</div>
     <div v-else-if="!rows.length" class="empty">No items match the current filter.</div>
     <div v-else class="scroll">
       <table>
@@ -162,7 +162,6 @@ function toggleCat(label: string): void {
             <td>
               <div class="name">
                 {{ r.name }}
-                <span v-if="isLoot(r)" class="loot-badge">LOOT</span>
                 <span v-if="r.corrupted" class="corrupted">corrupted</span>
               </div>
               <div class="sub">
@@ -336,16 +335,6 @@ tr.dim td {
 }
 .name {
   font-weight: 600;
-}
-.loot-badge {
-  margin-left: 6px;
-  padding: 1px 6px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.8px;
-  color: #1a1408;
-  background: var(--gold);
-  border-radius: 3px;
 }
 .corrupted {
   margin-left: 6px;

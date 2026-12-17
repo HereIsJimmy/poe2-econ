@@ -39,7 +39,7 @@ export function setEnvironmentView(
   return { environmentViews: Object.fromEntries(Object.keys(override).length ? [...rest, [envId, override]] : rest) }
 }
 
-/** The patch behind "Set to All environments": `view` becomes the default and every override is dropped. */
+/** The patch behind "Set to All categories": `view` becomes the default and every override is dropped. */
 export function applyViewToAll(
   _settings: ViewSource,
   view: ViewSettings
@@ -53,7 +53,7 @@ export function applyViewToAll(
 }
 
 /**
- * True when "Set to All environments" would change something: `view` differs from the defaults or an environment has an
+ * True when "Set to All categories" would change something: `view` differs from the defaults or an environment has an
  * override. With `knownIds`, overrides of environments that no longer exist (e.g. a deleted user environment) are ignored.
  */
 export function viewDiffersFromAll(settings: ViewSource, view: ViewSettings, knownIds?: Iterable<string>): boolean {

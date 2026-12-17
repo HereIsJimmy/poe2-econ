@@ -127,7 +127,7 @@ export const useAppStore = defineStore('app', () => {
     return queued(() => updateSettings(envId ? setEnvironmentView(toRaw(settings.value), envId, patch) : patch))
   }
 
-  /** "Set to All environments": the selected environment's view becomes the default and every override goes. */
+  /** "Set to All categories": the selected environment's view becomes the default and every override goes. */
   function applyViewToAllEnvironments(): Promise<string | null> {
     const current = { ...view.value } // the view on screen when the button was pressed
     return queued(() => updateSettings(applyViewToAll(toRaw(settings.value), current)))

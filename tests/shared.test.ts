@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   BUILTIN_ENVIRONMENTS,
   ENVIRONMENTS_FILE_TEMPLATE,
+  ICON_HOSTS,
   mergeEnvironments,
   parseUserEnvironments,
   stripJsonComments,
@@ -203,6 +204,33 @@ describe('environments', () => {
     const warnings: string[] = []
     expect(parseUserEnvironments('{ not json', (m) => warnings.push(m))).toEqual([])
     expect(warnings).toHaveLength(1)
+  })
+  it('gives every built-in an https icon on an allowed host', () => {
+    for (const e of BUILTIN_ENVIRONMENTS) {
+      expect(e.icon, e.id).toBeTruthy()
+      const u = new URL(e.icon!)
+      expect(u.protocol, e.id).toBe('https:')
+      expect(ICON_HOSTS as readonly string[], e.id).toContain(u.hostname)
+    }
+    const icon = (id: string) => BUILTIN_ENVIRONMENTS.find((e) => e.id === id)!.icon!
+    expect(icon('abyssal').endsWith('preservedjawbone.webp')).toBe(true)
+    expect(icon('ritual-omens')).toContain('VoodooOmens3Red')
+  })
+  it('keeps a valid icon and rejects invalid ones', () => {
+    const mk = (icon: unknown) => ({ id: 'a', name: 'A', icon, sources: [{ kind: 'exchange', type: 'Breach' }] })
+    const url = 'https://web.poecdn.com/gen/image/x/y/z.png'
+    expect(validateEnvironment(mk(url)).env?.icon).toBe(url)
+    expect(validateEnvironment(mk('https://assets.poe.ninja/poe2/items/a.webp')).error).toBeUndefined()
+    const msg = '"icon" must be an https URL on assets.poe.ninja or web.poecdn.com'
+    for (const bad of [
+      'http://web.poecdn.com/a.png',
+      'https://example.com/a.png',
+      7,
+      'not a url',
+      'https://web.poecdn.com/' + 'a'.repeat(1001)
+    ])
+      expect(validateEnvironment(mk(bad)).error, String(bad)).toBe(msg)
+    expect(validateEnvironment({ id: 'a', name: 'A', sources: [{ kind: 'exchange', type: 'Breach' }] }).env?.icon).toBeUndefined()
   })
 })
 

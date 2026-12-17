@@ -4,7 +4,7 @@ import { DEFAULT_SETTINGS, validateSettingsPatch } from '@shared/settings'
 import type { LeaguesResult, ResolvedEnvironment, ResolveRequest, Settings } from '@shared/types'
 import type { WebResolveBody } from '@shared/webApi'
 
-const NOT_ON_THE_WEB = 'Editing environments is not available in the web version (use the desktop app)'
+const NOT_ON_THE_WEB = 'Editing categories is not available in the web version (use the desktop app)'
 
 export const SETTINGS_KEY = 'poe2-econ:settings'
 
@@ -136,7 +136,7 @@ export function createWebApi(deps: WebApiDeps = {}): Api {
     },
 
     async resolveEnvironment(req: ResolveRequest): Promise<ResolvedEnvironment> {
-      if (!BUILTIN_ENVIRONMENTS.some((e) => e.id === req.envId)) throw new Error(`Unknown environment "${req.envId}"`)
+      if (!BUILTIN_ENVIRONMENTS.some((e) => e.id === req.envId)) throw new Error(`Unknown category "${req.envId}"`)
       const body: WebResolveBody = { league: req.league, envId: req.envId, force: req.force }
       return call<ResolvedEnvironment>('/api/resolve', {
         method: 'POST',
