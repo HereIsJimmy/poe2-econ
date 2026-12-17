@@ -201,6 +201,25 @@
      0
     ]
    }
+  },
+  {
+   "id": "greater-rune-of-tithing",
+   "primaryValue": 0.2038,
+   "volumePrimaryValue": 3.4,
+   "maxVolumeCurrency": "exalted",
+   "maxVolumeRate": 0.02406,
+   "sparkline": {
+    "totalChange": 1286,
+    "data": [
+     null,
+     0,
+     832.7,
+     1446,
+     938.7,
+     814,
+     1286
+    ]
+   }
   }
  ],
  "items": [
@@ -266,6 +285,13 @@
    "image": "https://assets.poe.ninja/poe2/items/soulcore/perfectrunedexterity.webp",
    "category": "Runes",
    "detailsId": "perfect-adept-rune"
+  },
+  {
+   "id": "greater-rune-of-tithing",
+   "name": "Greater Rune of Tithing",
+   "image": "https://assets.poe.ninja/poe2/items/soulcore/lightningrunespecial2.webp",
+   "category": "Runes",
+   "detailsId": "greater-rune-of-tithing"
   }
  ]
 }

@@ -118,7 +118,7 @@ describe('POST /api/resolve', () => {
     const body = (await res.json()) as ResolvedEnvironment
     expect(body.envId).toBe('expedition')
     expect(body.league).toBe(LEAGUE)
-    // 13 Expedition + 24 Verisium + 8 Runes (fixture minus Perfect Adept Rune) + 4 Ritual + 1 Fragments
+    // 13 Expedition + 24 Verisium + 8 Runes (fixture minus Perfect Adept Rune and Greater Rune of Tithing) + 4 Ritual + 1 Fragments
     expect(body.rows).toHaveLength(50)
     expect(body.rows.some((r) => r.name === 'Perfect Flux')).toBe(true)
     expect(body.errors).toEqual([])
@@ -145,10 +145,11 @@ describe('POST /api/resolve', () => {
 
   it("applies the built-in environment's matchers in the Worker", async () => {
     const body = (await (await post(validBody())).json()) as ResolvedEnvironment
-    // Ritual/Fragments are narrowed by imageRegex matchers; Runes drops the Masterwork-crafted Perfect runes
+    // Ritual/Fragments are narrowed by imageRegex matchers; Runes drops the runes sourced elsewhere than Expedition / the core drop pool
     const count = (type: string) => body.rows.filter((r) => r.sourceType === type).length
-    expect(count('Runes')).toBe(allExpeditionOverviews()['exchange:Runes'].lines.length - 1)
+    expect(count('Runes')).toBe(allExpeditionOverviews()['exchange:Runes'].lines.length - 2)
     expect(body.rows.some((r) => r.name === 'Perfect Adept Rune')).toBe(false)
+    expect(body.rows.some((r) => r.name === 'Greater Rune of Tithing')).toBe(false)
     expect(count('Ritual')).toBe(4)
     expect(count('Fragments')).toBe(1)
   })

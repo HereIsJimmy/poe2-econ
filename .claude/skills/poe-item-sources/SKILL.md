@@ -1,6 +1,6 @@
 ---
 name: poe-item-sources
-description: Look up where a Path of Exile 2 item comes from (the poe.ninja tooltip "Source:" line, for example Rune of Renown -> Expedition > Verisium Remnants), filter items by source or crafting input (for example Expedition, Masterwork Rune), and check that the built-in Expedition environment in src/shared/environments.ts is still in sync with poe.ninja's item sources. Use when the user asks "where does item X come from", "what is the source of X", to refresh or check the Expedition (or another) environment's item lists against poe.ninja, or accepts the optional post-push item-source check (the prompt for it comes from a local hook, never automatically; ask the user first).
+description: Look up where a Path of Exile 2 item comes from (the poe.ninja tooltip "Source:" line, for example Rune of Renown -> Expedition > Verisium Remnants), filter items by source or crafting input (for example Expedition, Core Drop Pool, Masterwork Rune), and check that the built-in Expedition environment in src/shared/environments.ts is still in sync with poe.ninja's item sources. Use when the user asks "where does item X come from", "what is the source of X", to refresh or check the Expedition (or another) environment's item lists against poe.ninja, or accepts the optional post-push item-source check (the prompt for it comes from a local hook, never automatically; ask the user first).
 ---
 
 # poe-item-sources
@@ -35,9 +35,12 @@ Node (Cloudflare bot challenge). Never fetch poe.ninja HTML from a script, and n
 4. Re-run the check.
 
 **c. Present the drift report and ASK before editing `src/shared/environments.ts`.** The check does two things:
-(1) the Runes `exclude.names` list must equal the live runes whose only source is a craft via Masterwork Rune, and (2) every
+(1) the Runes `exclude.names` list must equal the live runes that have source data but none from an allowed source
+(`config.json` next to `SKILL.md`: `expedition.runes.allowedSources`, today Expedition and Core Drop Pool, matched
+case-insensitively on the top-level path element of the source; edit that file to change the rule), and (2) every
 exchange item with an Expedition source must be included by the Expedition environment (run through the project's real
-`resolveEnvironment`). Items only listed for information (environment items without an Expedition source) are not drift.
+`resolveEnvironment`). Items only listed for information (environment items without an Expedition source; runes with no source data, which are never
+auto-excluded) are not drift.
 Whether a reported item belongs in the environment is the user's call.
 
 **d. When editing:** update the tests, fixtures and expected counts that mention the changed lists, run `npm run typecheck`

@@ -153,7 +153,8 @@ If one source fails to load, the others still render and the failure is listed i
 
 `.claude/skills/poe-item-sources/` is a Claude Code project skill (dev tooling, never used by the app at runtime). It
 looks up poe.ninja's item "Source:" data (for example Rune of Renown comes from Expedition > Verisium Remnants),
-filters items by source or crafting input, and checks that the built-in Expedition environment is still in sync:
+filters items by source or crafting input, and checks that the built-in Expedition environment is still in sync (its runes
+must come from the sources listed in the skill's `config.json`, today Expedition and Core Drop Pool):
 `node .claude/skills/poe-item-sources/scripts/item-sources.mjs` (needs Node 24+: it loads the project's TypeScript with
 Node's built-in type stripping). See its `SKILL.md` for the workflow (including how the
 data is discovered through the built-in browser).
