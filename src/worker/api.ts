@@ -1,8 +1,8 @@
 
-import { capResolved, environmentLimitErrors } from '../shared/limits'
-import { validateEnvironment } from '../shared/environments'
+import { capResolved } from '../shared/cap'
+import { BUILTIN_ENVIRONMENTS } from '../shared/environments'
 import { buildResolved } from '../shared/resolveService'
-import type { Environment, LeaguesResult, SourceKind } from '../shared/types'
+import type { LeaguesResult, SourceKind } from '../shared/types'
 import { MAX_RESOLVE_BODY_BYTES } from '../shared/webApi'
 import type { GetSourcesResult } from './proxyCore'
 import { clientKey, RateLimiter } from './rateLimiter'
@@ -108,26 +108,25 @@ async function resolve(request: Request, proxy: ProxyLike, ctx: ApiContext): Pro
     return fail(400, 'Request body is not valid JSON')
   }
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return fail(400, 'Request body must be a JSON object')
-  const { league, environment, force } = body as Record<string, unknown>
+  const { league, envId, force, ...unexpected } = body as Record<string, unknown>
 
+  // Only built-in environments exist on the web: a body carrying an environment definition is refused.
+  if (Object.keys(unexpected).length)
+    return fail(400, `Unexpected properties: ${Object.keys(unexpected).slice(0, 5).join(', ')}. Send { league, envId, force? }`)
   if (typeof league !== 'string' || !league.trim()) return fail(400, '"league" must be a non-empty string')
+  if (typeof envId !== 'string' || !envId.trim()) return fail(400, '"envId" must be a non-empty string')
   if (force !== undefined && typeof force !== 'boolean') return fail(400, '"force" must be a boolean')
-  if (typeof environment !== 'object' || environment === null || Array.isArray(environment))
-    return fail(400, '"environment" must be an object')
 
-  const limitErrors = environmentLimitErrors(environment)
-  if (limitErrors.length) return fail(400, 'Invalid environment', limitErrors)
-  const checked = validateEnvironment(environment)
-  if (!checked.env) return fail(400, 'Invalid environment', [checked.error ?? 'invalid environment'])
-  const env: Environment = checked.env
+  const env = BUILTIN_ENVIRONMENTS.find((e) => e.id === envId)
+  if (!env) return fail(404, `Unknown environment "${envId.slice(0, 100)}"`)
 
   // A league that poe.ninja does not list never costs a Durable Object request: check it against the league list
   // cached in this isolate (one `getLeagues` call when that cache is cold). The Durable Object checks again.
   const known = await cachedLeagues(ctx, proxy)
   if (!known.leagues.some((l) => l.id === league)) return fail(400, `Unknown league "${league.slice(0, 100)}"`)
 
-  // ONE Durable Object data call. It only ever sees `{ kind, type }` pairs: the user's
-  // matchers (regexes) run below, in this Worker request, so their cost only burns this request's CPU budget.
+  // ONE Durable Object data call. It only ever sees `{ kind, type }` pairs: the environment's matchers run below,
+  // in this Worker request, never inside the (single, global) Durable Object.
   const res = await proxy.getSources(
     league,
     env.sources.map((s) => ({ kind: s.kind, type: s.type })),

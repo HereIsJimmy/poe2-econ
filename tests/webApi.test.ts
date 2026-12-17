@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { BUILTIN_ENVIRONMENTS, ENVIRONMENTS_FILE_TEMPLATE } from '@shared/environments'
+import { BUILTIN_ENVIRONMENTS } from '@shared/environments'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import type { ResolvedEnvironment } from '@shared/types'
 import type { WebResolveBody } from '@shared/webApi'
-import { createWebApi, ENVIRONMENTS_KEY, SETTINGS_KEY, type WebStorage } from '../src/renderer/src/api/web'
+import { createWebApi, SETTINGS_KEY, type WebStorage } from '../src/renderer/src/api/web'
 
 class FakeStorage implements WebStorage {
   readonly map = new Map<string, string>()
@@ -80,50 +80,21 @@ describe('web api: platform and settings', () => {
   })
 })
 
-describe('web api: environments', () => {
-  it('returns the built-ins and the template text when nothing is saved', async () => {
-    const { api } = setup()
+describe('web api: built-in environments only', () => {
+  it('lists the built-ins with no warnings, whatever is in localStorage', async () => {
+    const { api, storage } = setup()
     expect(await api.listEnvironments()).toEqual({ environments: BUILTIN_ENVIRONMENTS, warnings: [] })
-    expect(await api.readEnvironmentsText()).toBe(ENVIRONMENTS_FILE_TEMPLATE)
+    // a user environments text left by an older version is ignored
+    storage.map.set('poe2-econ:environments', '[{"id":"mine","name":"Mine","sources":[{"kind":"exchange","type":"Breach"}]}]')
+    expect(await api.listEnvironments()).toEqual({ environments: BUILTIN_ENVIRONMENTS, warnings: [] })
   })
 
-  it('saves the text as-is and returns the merged environments (BOM and trailing commas tolerated)', async () => {
+  it('cannot read, save or externally edit environments, and stores nothing', async () => {
     const { api, storage } = setup()
-    const text =
-      String.fromCharCode(0xfeff) +
-      '// mine\n[ { "id": "mine", "name": "Mine", "sources": [ { "kind": "exchange", "type": "Breach", }, ], }, ]'
-    const res = await api.saveEnvironmentsText(text)
-    expect(res.warnings).toEqual([])
-    expect(res.environments.map((e) => e.id)).toEqual(['expedition', 'mine'])
-    expect(storage.map.get(ENVIRONMENTS_KEY)).toBe(text)
-    expect(await api.readEnvironmentsText()).toBe(text)
-    expect((await api.listEnvironments()).environments.map((e) => e.id)).toEqual(['expedition', 'mine'])
-  })
-
-  it('returns warnings for invalid content but still saves it', async () => {
-    const { api, storage } = setup()
-    const bad = JSON.stringify([
-      { id: 'bad', name: 'Bad', sources: [{ kind: 'exchange', type: 'Nope' }] },
-      { id: 'ok', name: 'Ok', sources: [{ kind: 'stash', type: 'UniqueFlasks' }] }
-    ])
-    const res = await api.saveEnvironmentsText(bad)
-    expect(res.warnings).toHaveLength(1)
-    expect(res.environments.map((e) => e.id)).toEqual(['expedition', 'ok'])
-    expect(storage.map.get(ENVIRONMENTS_KEY)).toBe(bad)
-
-    const broken = await api.saveEnvironmentsText('{ broken')
-    expect(broken.warnings).toHaveLength(1)
-    expect(broken.environments).toEqual(BUILTIN_ENVIRONMENTS)
-  })
-
-  it('reports a readable error when the browser cannot store the text', async () => {
-    const { api, storage } = setup()
-    storage.failWrites = true
-    await expect(api.saveEnvironmentsText('[]')).rejects.toThrow(/Could not save in this browser: QuotaExceededError/)
-  })
-
-  it('cannot open an external editor', async () => {
-    await expect(setup().api.openEnvironmentsFile()).rejects.toThrow(/desktop app/)
+    await expect(api.readEnvironmentsText()).rejects.toThrow(/not available in the web version/)
+    await expect(api.saveEnvironmentsText('[]')).rejects.toThrow(/not available in the web version/)
+    await expect(api.openEnvironmentsFile()).rejects.toThrow(/not available in the web version/)
+    expect([...storage.map.keys()]).toEqual([])
   })
 })
 
@@ -137,9 +108,9 @@ describe('web api: network', () => {
     expect(calls[0].init?.method ?? 'GET').toBe('GET')
   })
 
-  it('POSTs the full environment definition looked up by id', async () => {
+  it('POSTs only the environment id, never a definition', async () => {
     const resolved: ResolvedEnvironment = {
-      envId: 'mine',
+      envId: 'expedition',
       league: 'Standard',
       core: null,
       rows: [],
@@ -148,20 +119,13 @@ describe('web api: network', () => {
       errors: []
     }
     const { api, calls } = setup(() => json(resolved))
-    await api.saveEnvironmentsText('[{"id":"mine","name":"Mine","sources":[{"kind":"exchange","type":"Breach"}]}]')
-    expect(await api.resolveEnvironment({ envId: 'mine', league: 'Standard', force: true })).toEqual(resolved)
+    expect(await api.resolveEnvironment({ envId: 'expedition', league: 'Standard', force: true })).toEqual(resolved)
     expect(calls[0].url).toBe('/api/resolve')
     expect(calls[0].init?.method).toBe('POST')
     expect(new Headers(calls[0].init?.headers).get('content-type')).toBe('application/json')
     const body = JSON.parse(calls[0].init?.body as string) as WebResolveBody
-    expect(body).toEqual({
-      league: 'Standard',
-      force: true,
-      environment: { id: 'mine', name: 'Mine', sources: [{ kind: 'exchange', type: 'Breach' }] }
-    })
-
-    await api.resolveEnvironment({ envId: 'expedition', league: 'Standard', force: false })
-    expect((JSON.parse(calls[1].init?.body as string) as WebResolveBody).environment).toEqual(BUILTIN_ENVIRONMENTS[0])
+    expect(body).toEqual({ league: 'Standard', envId: 'expedition', force: true })
+    expect(JSON.stringify(body)).not.toContain('sources')
   })
 
   it('rejects an unknown environment id without a request', async () => {
@@ -199,23 +163,6 @@ describe('web api: network', () => {
 
   it('notifyRendered is a no-op', () => {
     expect(() => setup().api.notifyRendered()).not.toThrow()
-  })
-})
-
-describe('web api: server limits shown up front', () => {
-  it('skips entries the server would refuse and warns about them when saving and listing', async () => {
-    const { api } = setup()
-    const text = JSON.stringify([
-      { id: 'ok', name: 'Ok', sources: [{ kind: 'exchange', type: 'Breach' }] },
-      { id: 'evil', name: 'Evil', sources: [{ kind: 'exchange', type: 'Breach', include: { imageRegex: '(\w|\w)+!' } }] },
-      { id: 'wide', name: 'Wide', sources: Array.from({ length: 26 }, () => ({ kind: 'exchange', type: 'Breach' })) }
-    ])
-    const res = await api.saveEnvironmentsText(text)
-    expect(res.environments.map((e) => e.id)).toEqual(['expedition', 'ok'])
-    expect(res.warnings).toHaveLength(2)
-    expect(res.warnings[0]).toMatch(/"evil" skipped: sources\[0\]\.include\.imageRegex: a repeated group/)
-    expect(res.warnings[1]).toMatch(/"wide" skipped: an environment can have at most 25 sources/)
-    expect((await api.listEnvironments()).warnings).toEqual(res.warnings)
   })
 })
 

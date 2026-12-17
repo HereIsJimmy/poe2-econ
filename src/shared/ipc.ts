@@ -30,11 +30,11 @@ export interface Api {
   updateSettings(patch: Partial<Settings>): Promise<Settings>
   listEnvironments(): Promise<EnvironmentsResult>
   resolveEnvironment(req: ResolveRequest): Promise<ResolvedEnvironment>
-  /** The user's environments as JSONC text (a commented template when nothing is saved yet). */
+  /** Desktop only (the web version rejects): the user's environments as JSONC text (commented template if new). */
   readEnvironmentsText(): Promise<string>
-  /** Saves `text` as-is (even if invalid) and returns the reloaded environments with their warnings. */
+  /** Desktop only (the web version rejects): saves `text` as-is (even if invalid), returns the reloaded environments. */
   saveEnvironmentsText(text: string): Promise<EnvironmentsResult>
-  /** Electron only: opens environments.json in the system editor (the web version rejects). */
+  /** Desktop only (the web version rejects): opens environments.json in the system editor. */
   openEnvironmentsFile(): Promise<OpenEnvironmentsResult>
   /** Tells the main process the first environment is on screen (used by the smoke-screenshot mode). */
   notifyRendered(): void
