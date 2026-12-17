@@ -255,3 +255,96 @@ describe('malformed and mismatched data', () => {
     expect(names(r.rows)).toEqual(['Perfect Flux'])
   })
 })
+
+const builtin = (id: string) => BUILTIN_ENVIRONMENTS.find((e) => e.id === id)!
+const ABYSS_OMENS = [
+  'Omen of Light',
+  'Omen of Abyssal Echoes',
+  'Omen of Sinistral Necromancy',
+  'Omen of Putrefaction',
+  'Omen of Dextral Necromancy',
+  'Omen of the Blackblooded',
+  'Omen of the Liege',
+  'Omen of the Sovereign'
+]
+const SAGAS = ["Uhtred's Saga", "Olroth's Saga", "Vorana's Saga", "Medved's Saga"]
+const sourceOverviews = (...types: string[]): Record<string, Overview> =>
+  Object.fromEntries(types.map((t) => [`exchange:${t}`, exchangeFixture(t)]))
+
+describe('Abyssal environment', () => {
+  const res = resolveEnvironment(builtin('abyssal'), sourceOverviews('Abyss', 'Ritual'))
+  const ritualRows = res.rows.filter((r) => r.sourceType === 'Ritual')
+
+  it('includes the whole Abyss category', () => {
+    expect(res.errors).toEqual([])
+    expect(res.rows.filter((r) => r.sourceType === 'Abyss')).toHaveLength(exchangeFixture('Abyss').lines.length)
+  })
+
+  it('includes only the Abyss omens from the Ritual category', () => {
+    const ritual = exchangeFixture('Ritual')
+    for (const n of ['Omen of Light', 'Omen of Abyssal Echoes']) expect(ritual.items.some((i) => i.name === n), n).toBe(true)
+    expect(names(ritualRows).sort()).toEqual(['Omen of Abyssal Echoes', 'Omen of Light'])
+    expect(names(ritualRows).every((n) => ABYSS_OMENS.includes(n))).toBe(true)
+  })
+})
+
+const allOverviews = { ...allExpeditionOverviews(), ...sourceOverviews('Abyss') }
+
+describe('Ritual Omens environment', () => {
+  const res = resolveEnvironment(builtin('ritual-omens'), sourceOverviews('Ritual'))
+  const rowNames = names(res.rows)
+
+  it('includes the Ritual omens', () => {
+    expect(res.errors).toEqual([])
+    expect(rowNames.sort()).toEqual(['Omen of Chance', 'Omen of Dextral Annulment', 'Omen of Whittling'])
+  })
+
+  it('excludes the Abyss omens and the Expedition Sagas', () => {
+    const ritual = exchangeFixture('Ritual')
+    for (const n of [...ABYSS_OMENS.slice(0, 2), ...SAGAS]) {
+      expect(ritual.items.some((i) => i.name === n), n).toBe(true)
+      expect(rowNames.includes(n), n).toBe(false)
+    }
+    expect(res.rows).toHaveLength(ritual.lines.length - 6)
+  })
+
+  it('lists each Ritual-category omen in exactly one of Abyssal, Ritual Omens and Expedition', () => {
+    const ritual = exchangeFixture('Ritual')
+    const inEnv = (id: string) => {
+      const r = resolveEnvironment(builtin(id), allOverviews)
+      return new Set(r.rows.filter((x) => x.sourceType === 'Ritual').map((x) => x.name))
+    }
+    const envs = ['abyssal', 'ritual-omens', 'expedition'].map(inEnv)
+    for (const item of ritual.items) expect(envs.filter((s) => s.has(item.name)).length, item.name).toBe(1)
+  })
+})
+
+describe('whole-category built-in environments', () => {
+  it.each([
+    ['fragments', 'Fragments'],
+    ['abyssal', 'Abyss']
+  ])('%s includes every item of the %s category', (id, type) => {
+    const res = resolveEnvironment(builtin(id), sourceOverviews('Abyss', 'Ritual', 'Fragments'))
+    expect(res.errors).toEqual([])
+    expect(res.rows.filter((r) => r.sourceType === type)).toHaveLength(exchangeFixture(type).lines.length)
+  })
+
+  it('maps every other whole-category environment to exactly its categories without matchers', () => {
+    const expected: Record<string, string[]> = {
+      currency: ['Currency'],
+      fragments: ['Fragments'],
+      'uncut-gems': ['UncutGems'],
+      'lineage-gems': ['LineageSupportGems'],
+      essences: ['Essences'],
+      'soul-cores-idols': ['SoulCores', 'Idols'],
+      'liquid-emotions': ['Delirium'],
+      catalysts: ['Breach'],
+      forgemarks: ['Forgemarks']
+    }
+    for (const [id, types] of Object.entries(expected)) {
+      const e = builtin(id)
+      expect(e.sources.map((s) => s.type), id).toEqual(types)
+      expect(e.sources.every((s) => s.kind === 'exchange' && !s.include && !s.exclude), id).toBe(true)
+    }
+  })
+})

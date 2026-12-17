@@ -1,7 +1,8 @@
 {
-  "expedition": {
-    "runes": {
-      "allowedSources": ["Expedition", "Core Drop Pool"]
-    }
-  }
+  "rules": [
+    { "environment": "expedition", "category": "Runes", "mode": "exclude", "allowedSources": ["Expedition", "Core Drop Pool"] },
+    { "environment": "abyssal", "category": "Ritual", "mode": "include", "allowedSources": ["Abyss"] },
+    { "environment": "ritual-omens", "category": "Ritual", "mode": "exclude", "allowedSources": ["Ritual"] }
+  ],
+  "coverage": [{ "environment": "expedition", "sources": ["Expedition"] }]
 }

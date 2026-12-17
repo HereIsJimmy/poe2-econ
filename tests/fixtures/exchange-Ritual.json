@@ -163,6 +163,44 @@
      318.2
     ]
    }
+  },
+  {
+   "id": "omen-of-light",
+   "primaryValue": 9.04,
+   "volumePrimaryValue": 9778,
+   "maxVolumeCurrency": "divine",
+   "maxVolumeRate": 0.1106,
+   "sparkline": {
+    "totalChange": 261.5,
+    "data": [
+     null,
+     0,
+     26.04,
+     103.2,
+     140.3,
+     218.6,
+     261.5
+    ]
+   }
+  },
+  {
+   "id": "omen-of-whittling",
+   "primaryValue": 2.6,
+   "volumePrimaryValue": 7409,
+   "maxVolumeCurrency": "divine",
+   "maxVolumeRate": 0.3852,
+   "sparkline": {
+    "totalChange": -10.14,
+    "data": [
+     null,
+     0,
+     3.51,
+     3.83,
+     -30.27,
+     -25.84,
+     -10.14
+    ]
+   }
   }
  ],
  "items": [
@@ -214,6 +252,20 @@
    "image": "https://assets.poe.ninja/poe2/items/omen/specialexpeditionpage2.webp",
    "category": "Ritual",
    "detailsId": "voranas-saga"
+  },
+  {
+   "id": "omen-of-light",
+   "name": "Omen of Light",
+   "image": "https://assets.poe.ninja/poe2/items/omen/omenonannulremoveabyssmod.webp",
+   "category": "Ritual",
+   "detailsId": "omen-of-light"
+  },
+  {
+   "id": "omen-of-whittling",
+   "name": "Omen of Whittling",
+   "image": "https://assets.poe.ninja/poe2/items/omen/voodooomens1dark.webp",
+   "category": "Ritual",
+   "detailsId": "omen-of-whittling"
   }
  ]
 }

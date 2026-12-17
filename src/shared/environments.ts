@@ -43,6 +43,118 @@ export const BUILTIN_ENVIRONMENTS: Environment[] = [
       { kind: 'exchange', type: 'Ritual', include: { imageRegex: 'specialexpeditionpage' } },
       { kind: 'exchange', type: 'Fragments', include: { imageRegex: 'expedition' } }
     ]
+  },
+  {
+    id: 'currency',
+    name: 'Currency',
+    description: 'Orbs, shards, and the other stackable currency.',
+    sources: [{ kind: 'exchange', type: 'Currency' }]
+  },
+  {
+    id: 'fragments',
+    name: 'Fragments',
+    description: 'Fragments, keys, invitations and signets for bosses and encounters.',
+    sources: [{ kind: 'exchange', type: 'Fragments' }]
+  },
+  {
+    id: 'abyssal',
+    name: 'Abyssal',
+    description: 'Abyssal bones and gazes, plus the Abyss omens.',
+    sources: [
+      { kind: 'exchange', type: 'Abyss' },
+      // The 8 omens whose source is Abyss (per poe.ninja's item-source data, checked 2026-12-17; every omen has
+      // exactly one mechanic). Exact names: this picks a few omens out of a mostly-Ritual category.
+      {
+        kind: 'exchange',
+        type: 'Ritual',
+        include: {
+          names: [
+            'Omen of Light',
+            'Omen of Abyssal Echoes',
+            'Omen of Sinistral Necromancy',
+            'Omen of Putrefaction',
+            'Omen of Dextral Necromancy',
+            'Omen of the Blackblooded',
+            'Omen of the Liege',
+            'Omen of the Sovereign'
+          ]
+        }
+      }
+    ]
+  },
+  {
+    id: 'uncut-gems',
+    name: 'Uncut Gems',
+    description: 'Uncut gems of every level.',
+    sources: [{ kind: 'exchange', type: 'UncutGems' }]
+  },
+  {
+    id: 'lineage-gems',
+    name: 'Lineage Gems',
+    description: 'Lineage support gems.',
+    sources: [{ kind: 'exchange', type: 'LineageSupportGems' }]
+  },
+  {
+    id: 'essences',
+    name: 'Essences',
+    description: 'Essences, including the greater and perfect ones.',
+    sources: [{ kind: 'exchange', type: 'Essences' }]
+  },
+  {
+    id: 'soul-cores-idols',
+    name: 'Soul Cores & Idols',
+    description: 'Soul cores and idols.',
+    sources: [
+      { kind: 'exchange', type: 'SoulCores' },
+      { kind: 'exchange', type: 'Idols' }
+    ]
+  },
+  {
+    id: 'ritual-omens',
+    name: 'Ritual Omens',
+    description: 'Omens from the Ritual mechanic (not the Abyss omens or the Expedition Sagas).',
+    sources: [
+      // Every Ritual-category item except the 8 Abyss omens and the 4 Expedition Sagas (per poe.ninja's
+      // item-source data, checked 2026-12-17). Exact names, so a brand-new omen shows up until it is checked.
+      {
+        kind: 'exchange',
+        type: 'Ritual',
+        exclude: {
+          names: [
+            'Omen of Light',
+            'Omen of Abyssal Echoes',
+            'Omen of Sinistral Necromancy',
+            'Omen of Putrefaction',
+            'Omen of Dextral Necromancy',
+            'Omen of the Blackblooded',
+            'Omen of the Liege',
+            'Omen of the Sovereign',
+            "Uhtred's Saga",
+            "Olroth's Saga",
+            "Vorana's Saga",
+            "Medved's Saga"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    id: 'liquid-emotions',
+    name: 'Liquid Emotions',
+    description: 'Liquid emotions for Delirium.',
+    sources: [{ kind: 'exchange', type: 'Delirium' }]
+  },
+  {
+    id: 'catalysts',
+    name: 'Catalysts',
+    description: 'Catalysts, Breach splinters and breachstones.',
+    sources: [{ kind: 'exchange', type: 'Breach' }]
+  },
+  {
+    id: 'forgemarks',
+    name: 'Forgemarks & Bloodmarks',
+    description: 'Forgemarks and Bloodmarks.',
+    sources: [{ kind: 'exchange', type: 'Forgemarks' }]
   }
 ]
 
