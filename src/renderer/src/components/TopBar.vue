@@ -37,24 +37,28 @@ async function onLeague(e: Event): Promise<void> {
 }
 async function onCurrency(e: Event): Promise<void> {
   const el = e.target as HTMLSelectElement
-  const err = await store.updateSettings({ displayCurrency: el.value as DisplayCurrency })
+  const err = await store.updateView({ displayCurrency: el.value as DisplayCurrency })
   if (err) store.error = err
-  el.value = store.settings.displayCurrency
+  el.value = store.view.displayCurrency
 }
 async function onThreshold(e: Event): Promise<void> {
   const el = e.target as HTMLInputElement
   const v = Number(el.value)
   if (el.value.trim() !== '' && Number.isFinite(v) && v >= 0) {
-    const err = await store.updateSettings({ lootThreshold: v })
+    const err = await store.updateView({ lootThreshold: v })
     if (err) store.error = err
   }
-  el.value = String(store.settings.lootThreshold)
+  el.value = String(store.view.lootThreshold)
 }
 async function onLootCurrency(e: Event): Promise<void> {
   const el = e.target as HTMLSelectElement
-  const err = await store.updateSettings({ lootCurrency: el.value as DisplayCurrency })
+  const err = await store.updateView({ lootCurrency: el.value as DisplayCurrency })
   if (err) store.error = err
-  el.value = store.settings.lootCurrency
+  el.value = store.view.lootCurrency
+}
+async function onApplyToAll(): Promise<void> {
+  const err = await store.applyViewToAllEnvironments()
+  if (err) store.error = err
 }
 </script>
 
@@ -71,7 +75,7 @@ async function onLootCurrency(e: Event): Promise<void> {
 
     <label class="field">
       Currency
-      <select :value="store.settings.displayCurrency" @change="onCurrency">
+      <select :value="store.view.displayCurrency" @change="onCurrency">
         <option v-for="c in DISPLAY_CURRENCIES" :key="c" :value="c">{{ c }}</option>
       </select>
     </label>
@@ -83,13 +87,29 @@ async function onLootCurrency(e: Event): Promise<void> {
         type="number"
         min="0"
         step="any"
-        :value="store.settings.lootThreshold"
+        :value="store.view.lootThreshold"
         @change="onThreshold"
       />
-      <select :value="store.settings.lootCurrency" aria-label="Loot threshold currency" @change="onLootCurrency">
+      <select :value="store.view.lootCurrency" aria-label="Loot threshold currency" @change="onLootCurrency">
         <option v-for="c in DISPLAY_CURRENCIES" :key="c" :value="c">{{ c }}</option>
       </select>
     </label>
+
+    <button
+      class="apply-all"
+      :disabled="!store.canApplyViewToAll"
+      title="Use this environment's currency and loot filter for all environments (including ones added later) and drop the per-environment overrides"
+      @click="onApplyToAll"
+    >
+      Set to All environments
+    </button>
+    <span
+      v-if="store.hasCustomView"
+      class="custom"
+      title="This environment has its own currency and loot filter; the other environments use the defaults"
+    >
+      custom
+    </span>
 
     <span class="spacer" />
 
@@ -137,6 +157,17 @@ async function onLootCurrency(e: Event): Promise<void> {
 }
 .num {
   width: 70px;
+}
+.apply-all {
+  white-space: nowrap;
+}
+.custom {
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+  cursor: help;
 }
 .spacer {
   flex: 1;

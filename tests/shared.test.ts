@@ -62,10 +62,58 @@ describe('settings validation', () => {
       displayCurrency: 'exalted',
       lootThreshold: 10,
       lootCurrency: 'exalted',
+      environmentViews: {},
       minVolume: 1,
       minListings: 5,
       contact: ''
     })
+  })
+  it('validates per-environment view overrides', () => {
+    const ok = validateSettingsPatch({
+      environmentViews: { expedition: { displayCurrency: 'divine', lootThreshold: 1 }, currency: { lootCurrency: 'chaos' } }
+    })
+    expect(ok.errors).toEqual([])
+    expect(ok.valid.environmentViews).toEqual({
+      expedition: { displayCurrency: 'divine', lootThreshold: 1 },
+      currency: { lootCurrency: 'chaos' }
+    })
+    const bad: unknown[] = [
+      null,
+      [],
+      'x',
+      { expedition: { displayCurrency: 'gold' } },
+      { expedition: { lootThreshold: -1 } },
+      { expedition: { minVolume: 3 } },
+      { expedition: 'divine' },
+      { ['x'.repeat(101)]: {} },
+      { '': {} },
+      Object.fromEntries(Array.from({ length: 201 }, (_, i) => [`env-${i}`, {}]))
+    ]
+    for (const environmentViews of bad) {
+      const r = validateSettingsPatch({ environmentViews })
+      expect(r.errors.length, JSON.stringify(environmentViews).slice(0, 60)).toBeGreaterThan(0)
+      expect(r.valid.environmentViews).toBeUndefined()
+    }
+  })
+  it('loads saved overrides leniently: invalid entries are dropped one by one, extra entries ignored', () => {
+    const raw = {
+      environmentViews: { ok: { lootThreshold: 3 }, bad: { displayCurrency: 'gold' }, unknown: { minVolume: 1 }, notObj: 7 }
+    }
+    const strict = validateSettingsPatch(raw)
+    expect(strict.valid.environmentViews).toBeUndefined()
+    expect(strict.errors.length).toBeGreaterThan(0)
+    const lenient = validateSettingsPatch(raw, { lenient: true })
+    expect(lenient.valid.environmentViews).toEqual({ ok: { lootThreshold: 3 } })
+
+    const many = Object.fromEntries(Array.from({ length: 205 }, (_, i) => [`env-${i}`, { lootThreshold: i }]))
+    expect(Object.keys(validateSettingsPatch({ environmentViews: many }, { lenient: true }).valid.environmentViews!)).toHaveLength(200)
+    expect(validateSettingsPatch({ environmentViews: many }).valid.environmentViews).toBeUndefined()
+  })
+  it('keeps a "__proto__" environment id as a plain entry', () => {
+    const r = validateSettingsPatch(JSON.parse('{"environmentViews":{"__proto__":{"lootThreshold":3}}}'))
+    expect(r.errors).toEqual([])
+    expect(Object.hasOwn(r.valid.environmentViews!, '__proto__')).toBe(true)
+    expect(({} as Record<string, unknown>).lootThreshold).toBeUndefined()
   })
 })
 

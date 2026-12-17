@@ -10,7 +10,7 @@ export class SettingsStore {
   constructor(private readonly file: string) {
     this.current = { ...DEFAULT_SETTINGS }
     try {
-      const { valid } = validateSettingsPatch(JSON.parse(readFileSync(file, 'utf8')))
+      const { valid } = validateSettingsPatch(JSON.parse(readFileSync(file, 'utf8')), { lenient: true })
       this.current = { ...DEFAULT_SETTINGS, ...valid }
     } catch {
       /* missing or corrupt file: defaults */

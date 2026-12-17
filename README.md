@@ -80,12 +80,19 @@ Stored in `<userData>/settings.json` (on Windows `%APPDATA%\poe2-econ`); in the 
 | field             | default      | meaning                                                         |
 | ----------------- | ------------ | --------------------------------------------------------------- |
 | `league`          | `null`       | league id; `null` = first league returned (current challenge)   |
-| `displayCurrency` | `"exalted"`  | `exalted`, `divine` or `chaos`                                  |
-| `lootThreshold`   | `10`         | in `lootCurrency`; rows worth at least this are marked `LOOT`   |
-| `lootCurrency`    | `"exalted"`  | `exalted`, `divine` or `chaos`; independent of `displayCurrency` |
+| `displayCurrency` | `"exalted"`  | default for every environment: `exalted`, `divine` or `chaos`   |
+| `lootThreshold`   | `10`         | default for every environment, in `lootCurrency`; rows worth at least this are marked `LOOT` |
+| `lootCurrency`    | `"exalted"`  | default for every environment: `exalted`, `divine` or `chaos`; independent of `displayCurrency` |
+| `environmentViews`| `{}`         | per-environment overrides of the three fields above, by environment id (only the values that differ are stored) |
 | `minVolume`       | `1`          | primary currency traded per hour; exchange rows below are dimmed |
 | `minListings`     | `5`          | stash rows with fewer listings are dimmed                       |
 | `contact`         | `""`         | optional contact appended to the User-Agent (desktop only)      |
+
+The displayed currency and the loot filter (threshold and its currency) are **per environment**: changing them in the
+top bar only affects the selected environment, which then shows a small `custom` marker. **Set to All environments**
+makes the selected environment's values the default for every environment (including ones added later) and drops all
+per-environment overrides. League, `minVolume`, `minListings` and `contact` are global. Settings saved before this
+change load unchanged and become the defaults.
 
 ## Environments
 

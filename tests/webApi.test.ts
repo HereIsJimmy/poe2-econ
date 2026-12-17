@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { BUILTIN_ENVIRONMENTS } from '@shared/environments'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import type { ResolvedEnvironment } from '@shared/types'
+import { setEnvironmentView } from '@shared/viewSettings'
 import type { WebResolveBody } from '@shared/webApi'
 import { createWebApi, SETTINGS_KEY, type WebStorage } from '../src/renderer/src/api/web'
 
@@ -70,6 +71,25 @@ describe('web api: platform and settings', () => {
 
     storage.map.set(SETTINGS_KEY, '{ broken')
     expect(await createWebApi({ storage }).getSettings()).toEqual(DEFAULT_SETTINGS)
+  })
+
+  it('round-trips per-environment views and loads old stored settings without them', async () => {
+    const { api, storage } = setup()
+    const updated = await api.updateSettings(setEnvironmentView(await api.getSettings(), 'currency', { displayCurrency: 'chaos' }))
+    expect(updated.environmentViews).toEqual({ currency: { displayCurrency: 'chaos' } })
+    expect(await createWebApi({ storage }).getSettings()).toEqual(updated)
+
+    storage.map.set(SETTINGS_KEY, JSON.stringify({ displayCurrency: 'divine', lootThreshold: 3 }))
+    expect(await createWebApi({ storage }).getSettings()).toEqual({
+      ...DEFAULT_SETTINGS,
+      displayCurrency: 'divine',
+      lootThreshold: 3,
+      environmentViews: {}
+    })
+
+    // one bad saved override does not wipe the others
+    storage.map.set(SETTINGS_KEY, JSON.stringify({ environmentViews: { currency: { lootThreshold: 7 }, bad: { lootThreshold: 'x' } } }))
+    expect((await createWebApi({ storage }).getSettings()).environmentViews).toEqual({ currency: { lootThreshold: 7 } })
   })
 
   it('keeps working when persisting settings fails', async () => {

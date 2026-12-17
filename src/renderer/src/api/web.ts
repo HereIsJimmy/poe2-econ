@@ -95,7 +95,7 @@ export function createWebApi(deps: WebApiDeps = {}): Api {
     const raw = read(SETTINGS_KEY)
     if (!raw) return { ...DEFAULT_SETTINGS }
     try {
-      return { ...DEFAULT_SETTINGS, ...validateSettingsPatch(JSON.parse(raw)).valid }
+      return { ...DEFAULT_SETTINGS, ...validateSettingsPatch(JSON.parse(raw), { lenient: true }).valid }
     } catch {
       return { ...DEFAULT_SETTINGS }
     }

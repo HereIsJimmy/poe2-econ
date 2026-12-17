@@ -1,10 +1,11 @@
-import type { DisplayCurrency, Settings } from './types'
+import type { DisplayCurrency, Settings, ViewSettings } from './types'
 
 export const DEFAULT_SETTINGS: Settings = {
   league: null,
   displayCurrency: 'exalted',
   lootThreshold: 10,
   lootCurrency: 'exalted',
+  environmentViews: {},
   minVolume: 1,
   minListings: 5,
   contact: ''
@@ -14,8 +15,75 @@ export const DISPLAY_CURRENCIES: DisplayCurrency[] = ['exalted', 'divine', 'chao
 
 const nonNegative = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0
 
+export const VIEW_KEYS = ['displayCurrency', 'lootThreshold', 'lootCurrency'] as const
+export const MAX_ENVIRONMENT_VIEWS = 200
+export const MAX_ENVIRONMENT_ID_LENGTH = 100
+
+/** Validates the view fields present in `r` (the same rules at the top level and inside an environment override). */
+function validateViewFields(r: Record<string, unknown>, label = ''): { valid: Partial<ViewSettings>; errors: string[] } {
+  const valid: Partial<ViewSettings> = {}
+  const errors: string[] = []
+  if ('displayCurrency' in r) {
+    if (DISPLAY_CURRENCIES.includes(r.displayCurrency as DisplayCurrency))
+      valid.displayCurrency = r.displayCurrency as DisplayCurrency
+    else errors.push(`${label}displayCurrency must be exalted, divine or chaos`)
+  }
+  if ('lootThreshold' in r) {
+    if (nonNegative(r.lootThreshold)) valid.lootThreshold = r.lootThreshold
+    else errors.push(`${label}lootThreshold must be a number >= 0`)
+  }
+  if ('lootCurrency' in r) {
+    if (DISPLAY_CURRENCIES.includes(r.lootCurrency as DisplayCurrency))
+      valid.lootCurrency = r.lootCurrency as DisplayCurrency
+    else errors.push(`${label}lootCurrency must be exalted, divine or chaos`)
+  }
+  return { valid, errors }
+}
+
+/**
+ * Strict (a patch): any invalid entry rejects the whole map. Lenient (loading saved settings): invalid entries are
+ * dropped one by one and entries past the limit are ignored, so one bad override cannot wipe all the others.
+ */
+function validateEnvironmentViews(raw: unknown, lenient: boolean): { valid?: Settings['environmentViews']; errors: string[] } {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return { errors: ['environmentViews must be an object'] }
+  let entries = Object.entries(raw)
+  if (entries.length > MAX_ENVIRONMENT_VIEWS) {
+    if (!lenient) return { errors: [`environmentViews can have at most ${MAX_ENVIRONMENT_VIEWS} entries`] }
+    entries = entries.slice(0, MAX_ENVIRONMENT_VIEWS)
+  }
+  const errors: string[] = []
+  const out: [string, Partial<ViewSettings>][] = []
+  for (const [id, value] of entries) {
+    if (!id || id.length > MAX_ENVIRONMENT_ID_LENGTH) {
+      errors.push(`environmentViews keys must be 1 to ${MAX_ENVIRONMENT_ID_LENGTH} characters`)
+      continue
+    }
+    const label = `environmentViews[${JSON.stringify(id)}]`
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+      errors.push(`${label} must be an object`)
+      continue
+    }
+    const unknown = Object.keys(value).filter((k) => !(VIEW_KEYS as readonly string[]).includes(k))
+    if (unknown.length) {
+      errors.push(`${label} has unknown keys: ${unknown.join(', ')}`)
+      continue
+    }
+    const r = validateViewFields(value as Record<string, unknown>, `${label}.`)
+    errors.push(...r.errors)
+    if (r.errors.length) continue
+    out.push([id, r.valid])
+  }
+  // fromEntries defines own properties, so a key such as "__proto__" stays a plain entry
+  return errors.length && !lenient ? { errors } : { valid: Object.fromEntries(out), errors }
+}
+
+export interface ValidateOptions {
+  /** For loading saved settings: keep the valid per-environment overrides and drop only the invalid ones. */
+  lenient?: boolean
+}
+
 /** Validates a (partial) settings object. Unknown keys are ignored. */
-export function validateSettingsPatch(raw: unknown): { valid: Partial<Settings>; errors: string[] } {
+export function validateSettingsPatch(raw: unknown, opts: ValidateOptions = {}): { valid: Partial<Settings>; errors: string[] } {
   const valid: Partial<Settings> = {}
   const errors: string[] = []
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return { valid, errors: ['settings must be an object'] }
@@ -26,19 +94,13 @@ export function validateSettingsPatch(raw: unknown): { valid: Partial<Settings>;
     else if (typeof r.league === 'string' && r.league.trim()) valid.league = r.league.trim()
     else errors.push('league must be a non-empty string or null')
   }
-  if ('displayCurrency' in r) {
-    if (DISPLAY_CURRENCIES.includes(r.displayCurrency as DisplayCurrency))
-      valid.displayCurrency = r.displayCurrency as DisplayCurrency
-    else errors.push('displayCurrency must be exalted, divine or chaos')
-  }
-  if ('lootThreshold' in r) {
-    if (nonNegative(r.lootThreshold)) valid.lootThreshold = r.lootThreshold
-    else errors.push('lootThreshold must be a number >= 0')
-  }
-  if ('lootCurrency' in r) {
-    if (DISPLAY_CURRENCIES.includes(r.lootCurrency as DisplayCurrency))
-      valid.lootCurrency = r.lootCurrency as DisplayCurrency
-    else errors.push('lootCurrency must be exalted, divine or chaos')
+  const view = validateViewFields(r)
+  Object.assign(valid, view.valid)
+  errors.push(...view.errors)
+  if ('environmentViews' in r) {
+    const ev = validateEnvironmentViews(r.environmentViews, opts.lenient === true)
+    if (ev.valid) valid.environmentViews = ev.valid
+    errors.push(...ev.errors)
   }
   if ('minVolume' in r) {
     if (nonNegative(r.minVolume)) valid.minVolume = r.minVolume

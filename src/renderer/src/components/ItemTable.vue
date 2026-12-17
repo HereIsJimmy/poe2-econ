@@ -43,15 +43,15 @@ watch(categories, (cats) => {
 function currencyIcon(id: string): string | undefined {
   return core.value?.items.find((i) => i.id === id)?.image
 }
-const displayIcon = computed(() => currencyIcon(settings.value.displayCurrency))
+const displayIcon = computed(() => currencyIcon(store.view.displayCurrency))
 const primaryIcon = computed(() => (core.value ? currencyIcon(core.value.primary) : undefined))
 
 function displayValue(r: Row): number | null {
-  return core.value ? convertValue(r.valuePrimary, core.value, settings.value.displayCurrency) : null
+  return core.value ? convertValue(r.valuePrimary, core.value, store.view.displayCurrency) : null
 }
 function isLoot(r: Row): boolean {
-  const v = core.value ? convertValue(r.valuePrimary, core.value, settings.value.lootCurrency) : null
-  return v !== null && v >= settings.value.lootThreshold
+  const v = core.value ? convertValue(r.valuePrimary, core.value, store.view.lootCurrency) : null
+  return v !== null && v >= store.view.lootThreshold
 }
 function lowConfidence(r: Row): string | null {
   if (r.kind === 'exchange' && r.volumePrimary !== undefined && r.volumePrimary < settings.value.minVolume)
@@ -145,7 +145,7 @@ function toggleCat(label: string): void {
             <th class="icon-col" />
             <th class="sortable" @click="sortBy('name')">Item {{ arrow('name') }}</th>
             <th class="sortable num" @click="sortBy('value')">
-              Value ({{ settings.displayCurrency }}) {{ arrow('value') }}
+              Value ({{ store.view.displayCurrency }}) {{ arrow('value') }}
             </th>
             <th class="sortable num" @click="sortBy('volume')">Volume/h &middot; Listings {{ arrow('volume') }}</th>
             <th class="sortable" @click="sortBy('change')">7 days {{ arrow('change') }}</th>
