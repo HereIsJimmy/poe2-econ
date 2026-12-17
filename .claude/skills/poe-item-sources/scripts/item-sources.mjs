@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Dev tooling (never used by the app at runtime): looks up poe.ninja's item "Source:" data, filters items by
-// source / crafting input, and checks that the built-in Expedition environment is still in sync with it.
+// source / crafting input, and checks that the built-in environments are still in sync with it (the rules and
+// coverage checks of config.json: item lists chosen by source, such as the Expedition runes or the Abyss omens).
 // The source data is poe.ninja INTERNAL static data (assets.poe.ninja/d/<hash>.json), not the documented API.
 // See SKILL.md for the workflow. Node 24+, no dependencies.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -13,10 +14,18 @@ const skillDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = resolve(skillDir, '..', '..', '..')
 const ASSETS = 'https://assets.poe.ninja'
 const MAX_API_REQUESTS_CEILING = 25
+const MAX_CHECK_API_REQUESTS = 16
 const DEFAULT_MAX_AGE_DAYS = 7
 const MAX_NO_SOURCE_SHARE = 0.05
 const MAX_CONCURRENT = 2
 const STALE_MESSAGE = 'stale cache: run discovery (see SKILL.md)'
+// Layout guard names used when config.json is not loaded (everything but --check): the 14 Perfect runes and some omens.
+const FALLBACK_LAYOUT_NAMES = [
+  'Perfect Adept Rune', 'Perfect Body Rune', 'Perfect Charging Rune', 'Perfect Desert Rune', 'Perfect Glacial Rune',
+  'Perfect Inspiration Rune', 'Perfect Iron Rune', 'Perfect Mind Rune', 'Perfect Rebirth Rune', 'Perfect Resolve Rune',
+  'Perfect Robust Rune', 'Perfect Stone Rune', 'Perfect Storm Rune', 'Perfect Ward Rune',
+  'Omen of Chance', 'Omen of Light', 'Omen of Whittling', 'Omen of Abyssal Echoes', "Uhtred's Saga"
+]
 
 class ExitError extends Error {
   constructor(code, message) {
@@ -27,8 +36,10 @@ class ExitError extends Error {
 
 const HELP = `Usage: node item-sources.mjs [mode] [options]
 
-Modes (default: --check-expedition)
-  --check-expedition       Is the built-in Expedition environment in sync with poe.ninja's item sources?
+Modes (default: --check)
+  --check                  Are the built-in environments in sync with poe.ninja's item sources (rules, coverage and orphan
+                           checks; reads config.json, which only this mode needs)?
+  --check-expedition       Alias of --check
   --item "<name>"          Sources of an item (repeatable; bases exact-or-case-insensitive, uniques case-insensitive)
   --category <Type>        Group a category's live items by source (repeatable, e.g. Runes, Fragments, UniqueWeapons)
   --all-exchange           Same for every exchange category
@@ -42,6 +53,7 @@ Options
   --league <id>            League id (default: the first league poe.ninja returns)
   --json                   Machine-readable output
   --cache-dir <dir>        Cache directory (default: .claude/skills/poe-item-sources/.cache)
+  --config <file>          Rules file for --check (default: config.json next to SKILL.md)
   --max-age-days <n>       Treat a discovery older than <n> days as stale, exit 3 (default 7, 0 disables)
   --shared <dir>           Use another copy of src/shared (testing, e.g. to simulate drift)
 
@@ -220,17 +232,24 @@ function buildIndex(core, shards) {
 }
 
 /**
- * Guards against a changed shard layout (the index is found heuristically): names the project itself already
- * relies on (the Runes exclude list and every other exact name in the built-in environments) must resolve.
+ * Guards against a changed shard layout (the index is found heuristically): exact names that must resolve. With a
+ * config these are the include.names / exclude.names of the environments its rules check, without one (everything
+ * but --check) a fixed list, so a config typo cannot break plain lookups.
  */
-function checkLayout(index, project) {
+function checkLayout(index, project, config) {
   const known = new Set()
-  for (const env of project.BUILTIN_ENVIRONMENTS)
-    for (const src of env.sources) for (const m of [src.include, src.exclude]) for (const n of m?.names ?? []) known.add(n)
+  if (!config) for (const n of FALLBACK_LAYOUT_NAMES) known.add(n)
+  else
+    for (const rule of config.rules) {
+      const env = project.BUILTIN_ENVIRONMENTS.find((e) => e.id === rule.environment)
+      for (const src of env?.sources ?? [])
+        if (src.kind === 'exchange' && src.type.toLowerCase() === rule.category.toLowerCase())
+          for (const n of src[rule.mode]?.names ?? []) known.add(n)
+    }
   if (!known.size) return
   const found = [...known].filter((n) => index.byName.has(n) || index.lowerName.has(n.toLowerCase()))
   if (found.length < Math.ceil(known.size * 0.8))
-    throw new ExitError(2, `unexpected item data layout: only ${found.length} of ${known.size} names the environments rely on resolve (the data format may have changed; the script needs updating)`)
+    throw new ExitError(2, `unexpected item data layout: only ${found.length} of ${known.size} names the ${config ? 'config rules rely on' : 'layout guard expects'} resolve (the data format may have changed; the script needs updating)`)
 }
 
 /** Too many live items without any source data means the cached hashes predate the current game data. */
@@ -332,19 +351,41 @@ async function pickLeague(http, project, wanted) {
   return body[0].id
 }
 
-/** Rules that live next to the script (config.json): today the sources the Expedition environment accepts for runes. */
-function loadConfig() {
-  const file = join(skillDir, 'config.json')
+/**
+ * Rules that live next to the script (config.json): per environment and category, which item sources a rule
+ * allows (and whether the environment lists the others as an exclude or the allowed ones as an include), plus the
+ * coverage checks (every item with one of these sources must be included by the environment).
+ */
+function loadConfig(file) {
   let value
   try {
     value = JSON.parse(readFileSync(file, 'utf8'))
   } catch (e) {
     throw new ExitError(2, `cannot read ${file}: ${e.message}`)
   }
-  const allowed = value?.expedition?.runes?.allowedSources
-  if (!Array.isArray(allowed) || !allowed.length || !allowed.every((x) => typeof x === 'string' && x.trim()))
-    throw new ExitError(2, `${file}: expedition.runes.allowedSources must be a non-empty array of source names`)
-  return { runesAllowedSources: allowed.map((x) => x.trim()) }
+  const bad = (msg) => new ExitError(2, `${file}: ${msg}`)
+  const sourceNames = (v, where) => {
+    if (!Array.isArray(v) || !v.length || !v.every((x) => typeof x === 'string' && x.trim()))
+      throw bad(`${where} must be a non-empty array of source names`)
+    return v.map((x) => x.trim())
+  }
+  if (!Array.isArray(value?.rules)) throw bad('"rules" must be an array')
+  if (!Array.isArray(value?.coverage)) throw bad('"coverage" must be an array')
+  const seen = new Set()
+  const rules = value.rules.map((r, i) => {
+    const where = `rules[${i}]`
+    if (typeof r?.environment !== 'string' || typeof r?.category !== 'string') throw bad(`${where} needs "environment" and "category" strings`)
+    if (r.mode !== 'include' && r.mode !== 'exclude') throw bad(`${where}.mode must be "include" or "exclude"`)
+    const key = `${r.environment}\u0000${r.category.toLowerCase()}`
+    if (seen.has(key)) throw bad(`${where} repeats environment "${r.environment}" + category "${r.category}"`)
+    seen.add(key)
+    return { environment: r.environment, category: r.category, mode: r.mode, allowedSources: sourceNames(r.allowedSources, `${where}.allowedSources`) }
+  })
+  const coverage = value.coverage.map((c, i) => {
+    if (typeof c?.environment !== 'string') throw bad(`coverage[${i}] needs an "environment" string`)
+    return { environment: c.environment, sources: sourceNames(c.sources, `coverage[${i}].sources`) }
+  })
+  return { rules, coverage }
 }
 
 /** One request per `kind:type` per run, however many modes need it. */
@@ -443,105 +484,207 @@ async function categoryMode(ctx, categories, filter) {
 }
 
 /**
- * Expedition environment vs. poe.ninja's sources:
- *  1. the Runes exclude list must equal the live runes that have source data but none from an allowed source
- *     (config.json, matched on the top-level path element, case-insensitively);
- *  2. every item with an Expedition source must be in the environment (using the project's real resolveEnvironment).
+ * Environments vs. poe.ninja's sources, driven by config.json:
+ *  rules     the environment's include.names / exclude.names for a category must equal what the allowed sources
+ *            imply (matched on the top-level path element of an item's sources, case-insensitively);
+ *  coverage  every exchange item with one of the listed sources must be included by the environment (using the
+ *            project's real resolveEnvironment);
+ *  orphans   for a category used by several rules, every listed item with source data must be shown by at least one
+ *            built-in environment (overlaps are only reported).
  */
-async function checkExpedition(ctx) {
-  const { project, index } = ctx
-  const env = project.BUILTIN_ENVIRONMENTS.find((e) => e.id === 'expedition')
-  if (!env) throw new ExitError(2, 'no built-in environment with id "expedition"')
-  const exchange = project.CATEGORIES.filter((c) => c.kind === 'exchange')
-  const overviews = new Map()
-  for (const c of exchange) overviews.set(c.type, await fetchOverview(ctx, c))
-  const priced = new Map(exchange.map((c) => [c.type, liveNames(c, overviews.get(c.type))]))
-  const hasExpedition = (name) => lookup(index, name).sources.some((s) => (s.path[0] ?? '').toLowerCase() === 'expedition')
-
-  // (2) first: the project's real resolve over the live overviews. Its errors mean the check cannot be trusted.
-  const overviewsByKey = {}
-  for (const s of env.sources) if (overviews.has(s.type) && s.kind === 'exchange') overviewsByKey[project.sourceKey(s)] = overviews.get(s.type)
-  const resolved = project.resolveEnvironment(env, overviewsByKey)
-  if (resolved.errors.length)
-    throw new ExitError(2, `resolving the Expedition environment reported errors, so the check is not trustworthy:\n${resolved.errors.map((e) => `  ${e.source}: ${e.message}`).join('\n')}`)
-
-  // Coverage canary: the Runes category and everything the environment shows should all have source data.
-  checkCoverage([...new Set([...priced.get('Runes'), ...resolved.rows.map((r) => r.name)])], index)
-
-  // (1) Runes exclude list. Membership comes from the overview's `items` (priced or not), so a rune that is
-  // momentarily unpriced does not flap between "remove" and "add".
-  const runesSource = env.sources.find((s) => s.kind === 'exchange' && s.type === 'Runes')
-  const excluded = runesSource?.exclude?.names ?? []
-  const runeCategory = exchange.find((c) => c.type === 'Runes')
-  const listed = listedNames(runeCategory, overviews.get('Runes'), priced.get('Runes'))
-  const allowedLower = new Set(ctx.config.runesAllowedSources.map((x) => x.toLowerCase()))
-  const hasAllowedSource = (sources) => sources.some((r) => allowedLower.has((r.path[0] ?? '').toLowerCase()))
-  // Runes without any source data are never auto-excluded: they are reported as info only.
-  const noSourceData = [...listed].filter((n) => !lookup(index, n).sources.length)
-  const noSourceLower = new Set(noSourceData.map((n) => n.toLowerCase()))
-  const shouldExclude = [...listed].filter((n) => {
-    const sources = lookup(index, n).sources
-    return sources.length > 0 && !hasAllowedSource(sources)
+function planCheck(project, config) {
+  const category = (kind, type) => project.CATEGORIES.find((x) => x.kind === kind && x.type === type)
+  const envs = new Map()
+  for (const id of [...config.rules.map((r) => r.environment), ...config.coverage.map((c) => c.environment)]) {
+    if (envs.has(id)) continue
+    const env = project.BUILTIN_ENVIRONMENTS.find((e) => e.id === id)
+    if (!env) throw new ExitError(2, `config.json refers to environment "${id}", which is not a built-in environment`)
+    envs.set(id, env)
+  }
+  const needed = new Map()
+  const add = (c) => needed.set(`${c.kind}:${c.type}`, c)
+  const rules = config.rules.map((rule) => {
+    const c = project.CATEGORIES.find((x) => x.kind === 'exchange' && x.type.toLowerCase() === rule.category.toLowerCase())
+    if (!c) throw new ExitError(2, `config.json: the rule for "${rule.environment}" names an unknown exchange category "${rule.category}"`)
+    add(c)
+    return { ...rule, category: c.type }
   })
-  // resolve.ts compares exclude names case-insensitively, so do the same
-  const excludedLower = new Set(excluded.map((n) => n.toLowerCase()))
-  const shouldExcludeLower = new Set(shouldExclude.map((n) => n.toLowerCase()))
-  const listedLower = new Set([...listed].map((n) => n.toLowerCase()))
-  const toAdd = shouldExclude
-    .filter((n) => !excludedLower.has(n.toLowerCase()))
-    .map((name) => ({ name, sources: lookup(index, name).sources.map((s) => s.text) }))
+  // Categories used by several rules: every built-in environment showing them takes part in the orphan check.
+  const resolveEnvs = new Map(envs)
+  const shared = new Map()
+  for (const type of new Set(rules.map((r) => r.category)))
+    if (rules.filter((r) => r.category === type).length > 1) {
+      const showing = project.BUILTIN_ENVIRONMENTS.filter((e) => e.sources.some((s) => s.kind === 'exchange' && s.type === type))
+      shared.set(type, showing.map((e) => e.id))
+      for (const e of showing) resolveEnvs.set(e.id, e)
+    }
+  for (const env of resolveEnvs.values())
+    for (const s of env.sources) {
+      const c = category(s.kind, s.type)
+      if (!c) throw new ExitError(2, `environment "${env.id}" uses an unknown category ${s.kind}:${s.type}`)
+      add(c)
+    }
+  // coverage looks at every exchange item, wherever it is listed
+  if (config.coverage.length) for (const c of project.CATEGORIES) if (c.kind === 'exchange') add(c)
+  return { envs, resolveEnvs, shared, needed, rules }
+}
+
+/**
+ * The names list of the source a rule is about. Exits 2 (structural error, not drift) when the environment does not
+ * look as the rule expects: missing or ambiguous source, no names list, or matcher criteria this check cannot compare.
+ */
+function ruleTarget(rule, env) {
+  const where = `rule ${rule.environment}/${rule.category} (${rule.mode})`
+  const sources = env.sources.filter((s) => s.kind === 'exchange' && s.type === rule.category)
+  if (!sources.length) throw new ExitError(2, `${where}: environment "${env.id}" has no exchange ${rule.category} source`)
+  if (sources.length > 1) throw new ExitError(2, `${where}: environment "${env.id}" has several exchange ${rule.category} sources (ambiguous)`)
+  const source = sources[0]
+  const names = source[rule.mode]?.names
+  if (!Array.isArray(names)) throw new ExitError(2, `${where}: the ${rule.category} source of "${env.id}" has no ${rule.mode}.names list`)
+  const other = rule.mode === 'include' ? 'exclude' : 'include'
+  if (source[other]) throw new ExitError(2, `${where}: the ${rule.category} source of "${env.id}" also has an ${other} matcher, which this check does not model`)
+  const extra = Object.keys(source[rule.mode]).filter((k) => k !== 'names')
+  if (extra.length) throw new ExitError(2, `${where}: the ${rule.mode} matcher of "${env.id}" also uses ${extra.join(', ')}, but this check only compares ${rule.mode}.names`)
+  return names
+}
+
+function evalRule(ctx, rule, env, overview) {
+  const { index } = ctx
+  const category = ctx.project.CATEGORIES.find((c) => c.kind === 'exchange' && c.type === rule.category)
+  const current = ruleTarget(rule, env)
+  // Membership comes from the overview's `items` (priced or not), so an item that is momentarily unpriced does
+  // not flap between "remove" and "add".
+  const listed = [...listedNames(category, overview, liveNames(category, overview))]
+  const allowedLower = new Set(rule.allowedSources.map((x) => x.toLowerCase()))
+  const allowed = (sources) => sources.some((r) => allowedLower.has((r.path[0] ?? '').toLowerCase()))
+  const sourcesOf = (n) => lookup(index, n).sources
+  const noData = listed.filter((n) => !sourcesOf(n).length)
+  const expected = listed.filter((n) => {
+    const s = sourcesOf(n)
+    return s.length > 0 && (rule.mode === 'include' ? allowed(s) : !allowed(s))
+  })
+  // resolve.ts compares matcher names case-insensitively, so do the same
+  const lower = (arr) => new Set(arr.map((n) => n.toLowerCase()))
+  const currentLower = lower(current)
+  const expectedLower = lower(expected)
+  const listedLower = lower(listed)
+  const noDataLower = lower(noData)
+  const toAdd = expected
+    .filter((n) => !currentLower.has(n.toLowerCase()))
+    .map((name) => ({ name, sources: sourcesOf(name).map((s) => s.text) }))
   const toRemove = []
   const notListed = []
-  const excludedNoSource = []
-  for (const name of excluded) {
-    const lower = name.toLowerCase()
-    if (shouldExcludeLower.has(lower)) continue
-    if (noSourceLower.has(lower)) excludedNoSource.push(name)
-    else if (listedLower.has(lower))
-      toRemove.push({ name, reason: 'has an allowed source', sources: lookup(index, name).sources.map((s) => s.text) })
+  const unverifiable = []
+  for (const name of current) {
+    const l = name.toLowerCase()
+    if (expectedLower.has(l)) continue
+    if (noDataLower.has(l)) unverifiable.push(name)
+    else if (listedLower.has(l))
+      toRemove.push({ name, reason: rule.mode === 'include' ? 'has no allowed source' : 'has an allowed source', sources: sourcesOf(name).map((s) => s.text) })
     else notListed.push(name)
   }
-  const notes = []
-  if (!runesSource) notes.push('the environment has no exchange Runes source')
-  else if (runesSource.include) notes.push('the Runes source has an include matcher; this check assumes all runes are included')
-  const runes = {
-    live: priced.get('Runes').length,
-    listed: listed.size,
-    allowedSources: ctx.config.runesAllowedSources,
-    shouldExclude: shouldExclude.length,
-    excluded: excluded.length,
+  return {
+    environment: rule.environment,
+    category: rule.category,
+    mode: rule.mode,
+    allowedSources: rule.allowedSources,
+    listed: listed.length,
+    expected: expected.length,
+    current: current.length,
     toAdd,
     toRemove,
     notListed,
-    noSourceData: noSourceData.filter((n) => !excludedLower.has(n.toLowerCase())),
-    excludedNoSource,
-    notes,
-    inSync: !toAdd.length && !toRemove.length && !notes.length
+    unverifiable,
+    noSourceData: noData.filter((n) => !currentLower.has(n.toLowerCase())),
+    inSync: !toAdd.length && !toRemove.length
+  }
+}
+
+async function checkEnvironments(ctx, plan) {
+  const { project, index, config } = ctx
+  const exchange = project.CATEGORIES.filter((c) => c.kind === 'exchange')
+  const overviews = new Map()
+  for (const c of plan.needed.values()) overviews.set(`${c.kind}:${c.type}`, await fetchOverview(ctx, c))
+  const priced = (c) => liveNames(c, overviews.get(`${c.kind}:${c.type}`))
+
+  // The project's real resolve over the live overviews. Its errors mean the check cannot be trusted.
+  const resolved = new Map()
+  for (const env of plan.resolveEnvs.values()) {
+    const byKey = {}
+    for (const s of env.sources) byKey[project.sourceKey(s)] = overviews.get(`${s.kind}:${s.type}`)
+    const r = project.resolveEnvironment(env, byKey)
+    if (r.errors.length)
+      throw new ExitError(2, `resolving the "${env.id}" environment reported errors, so the check is not trustworthy:\n${r.errors.map((e) => `  ${e.source}: ${e.message}`).join('\n')}`)
+    resolved.set(env.id, r)
   }
 
-  const included = new Set(resolved.rows.map((r) => `${r.sourceType}\u0000${r.name}`))
-  const missing = []
-  for (const c of exchange) {
-    for (const name of priced.get(c.type)) {
-      const sources = lookup(index, name).sources
-      const expedition = sources.filter((s) => (s.path[0] ?? '').toLowerCase() === 'expedition')
-      if (expedition.length && !included.has(`${c.type}\u0000${name}`))
-        missing.push({ category: c.type, name, sources: expedition.map((s) => s.text), onlyExpedition: expedition.length === sources.length })
+  // Staleness canary: everything the rules look at, and everything the covered environments show, should have source
+  // data. It runs before the layout guard: a stale cache is exit 3, not a layout error.
+  const canary = new Set()
+  for (const rule of plan.rules) for (const c of exchange) if (c.type === rule.category) for (const n of priced(c)) canary.add(n)
+  for (const cov of config.coverage) for (const r of resolved.get(cov.environment).rows) canary.add(r.name)
+  checkCoverage([...canary], index)
+  ctx.guard()
+
+  const environments = []
+  for (const [id, env] of plan.envs) {
+    const rules = plan.rules
+      .filter((r) => r.environment === id)
+      .map((r) => evalRule(ctx, r, env, overviews.get(`exchange:${r.category}`)))
+    const cov = config.coverage.find((c) => c.environment === id)
+    let coverage = null
+    if (cov) {
+      const sourcesLower = new Set(cov.sources.map((x) => x.toLowerCase()))
+      const matches = (sources) => sources.filter((s) => sourcesLower.has((s.path[0] ?? '').toLowerCase()))
+      const rows = resolved.get(id).rows
+      const included = new Set(rows.map((r) => `${r.sourceType}\u0000${r.name}`))
+      const missing = []
+      for (const c of exchange)
+        for (const name of priced(c)) {
+          const sources = lookup(index, name).sources
+          const hit = matches(sources)
+          if (hit.length && !included.has(`${c.type}\u0000${name}`))
+            missing.push({ category: c.type, name, sources: hit.map((s) => s.text), onlyThese: hit.length === sources.length })
+        }
+      // categories governed by a rule are shown by their rule, not by the coverage sources
+      const governed = new Set(rules.map((r) => r.category))
+      const withoutSource = rows
+        .filter((r) => !governed.has(r.sourceType) && !matches(lookup(index, r.name).sources).length)
+        .map((r) => ({ category: r.sourceType, name: r.name, sources: lookup(index, r.name).sources.map((s) => s.text) }))
+      coverage = { sources: cov.sources, categoriesChecked: exchange.length, missing, withoutSource }
     }
+    environments.push({ id, name: env.name, rows: resolved.get(id).rows.length, rules, coverage })
   }
-  const withoutExpeditionSource = resolved.rows
-    .filter((r) => r.sourceType !== 'Runes' && !hasExpedition(r.name))
-    .map((r) => ({ category: r.sourceType, name: r.name, sources: lookup(index, r.name).sources.map((s) => s.text) }))
 
-  return {
-    league: ctx.league,
-    categoriesChecked: exchange.length,
-    environmentRows: resolved.rows.length,
-    runes,
-    missing,
-    withoutExpeditionSource,
-    drift: !runes.inSync || missing.length > 0
+  // Orphans and overlaps in categories shared by several rules: which built-in environment shows each listed item.
+  const shared = []
+  for (const [type, envIds] of plan.shared) {
+    const category = exchange.find((c) => c.type === type)
+    const shownBy = new Map()
+    for (const id of envIds)
+      for (const r of resolved.get(id).rows)
+        if (r.sourceType === type) shownBy.set(r.name.toLowerCase(), [...(shownBy.get(r.name.toLowerCase()) ?? []), id])
+    const listed = [...listedNames(category, overviews.get(`exchange:${type}`), priced(category))]
+    const orphans = []
+    const overlaps = []
+    for (const name of listed) {
+      const sources = lookup(index, name).sources
+      if (!sources.length) continue
+      const by = shownBy.get(name.toLowerCase()) ?? []
+      if (!by.length) orphans.push({ name, sources: sources.map((s) => s.text) })
+      else if (by.length > 1) overlaps.push({ name, environments: by })
+    }
+    // adding an item to an exclude list hides it from that environment: flag it when no other one shows it
+    for (const e of environments)
+      for (const r of e.rules)
+        if (r.category === type && r.mode === 'exclude')
+          for (const a of r.toAdd) a.orphanIfApplied = !(shownBy.get(a.name.toLowerCase()) ?? []).some((id) => id !== e.id)
+    shared.push({ category: type, environments: envIds, orphans, overlaps })
   }
+  const drift =
+    environments.some((e) => e.rules.some((r) => !r.inSync) || (e.coverage?.missing.length ?? 0) > 0) ||
+    shared.some((x) => x.orphans.length > 0)
+  return { league: ctx.league, environments, shared, drift }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -577,30 +720,47 @@ function printCategories(results, filter) {
   }
 }
 
+function printRule(r) {
+  out(`  [rules] ${r.category} (${r.mode}): allowed sources ${r.allowedSources.join(', ')}`)
+  out(`    ${r.listed} listed; expected ${r.mode}.names ${r.expected}; current ${r.current}`)
+  if (r.inSync) out('    IN SYNC')
+  if (r.toAdd.length) {
+    out(`    ADD to ${r.mode}.names:`)
+    for (const x of r.toAdd)
+      out(`      + ${x.name}  (sources: ${x.sources.join('; ')})${x.orphanIfApplied ? '  [excluded here and not shown by any other environment]' : ''}`)
+  }
+  if (r.toRemove.length) {
+    out(`    REMOVE from ${r.mode}.names:`)
+    for (const x of r.toRemove) out(`      - ${x.name}  (${x.reason}${x.sources.length ? `; sources: ${x.sources.join('; ')}` : ''})`)
+  }
+  const noDataText = r.mode === 'include' ? 'so it is not included (never auto-included)' : 'so it stays included (never auto-excluded)'
+  for (const n of r.noSourceData) out(`    info: "${n}" has no source data, ${noDataText}`)
+  for (const n of r.unverifiable) out(`    info: "${n}" is in ${r.mode}.names but has no source data to verify it (not drift)`)
+  for (const n of r.notListed) out(`    info: "${n}" is in ${r.mode}.names but not currently listed by poe.ninja (not drift)`)
+}
+
 function printCheck(c, ctx) {
   header(ctx)
-  out('\nExpedition environment vs poe.ninja item sources')
-  out(`\n[1] Runes: allowed sources ${c.runes.allowedSources.join(', ')}`)
-  out(`    runes listed ${c.runes.listed} (${c.runes.live} priced); with source data but none allowed ${c.runes.shouldExclude}; exclude.names ${c.runes.excluded}`)
-  if (c.runes.inSync) out('    IN SYNC')
-  for (const n of c.runes.notes) out(`    NOTE: ${n}`)
-  if (c.runes.toAdd.length) {
-    out('    ADD to exclude.names:')
-    for (const r of c.runes.toAdd) out(`      + ${r.name}  (sources: ${r.sources.join('; ')})`)
+  for (const e of c.environments) {
+    out(`\n== Environment ${e.id} (${e.name}): resolves to ${e.rows} rows ==`)
+    for (const r of e.rules) printRule(r)
+    if (e.coverage) {
+      const cv = e.coverage
+      out(`  [coverage] items with source ${cv.sources.join(' / ')} missing from the environment (all ${cv.categoriesChecked} exchange categories)`)
+      if (!cv.missing.length) out('    none')
+      for (const m of cv.missing) out(`    ${m.category}: ${m.name}  <-  ${m.sources.join('; ')}${m.onlyThese ? ' (only this source)' : ''}`)
+      out(`    info: environment items not from ${cv.sources.join(' / ')}: ${cv.withoutSource.length} (not drift)`)
+      for (const m of cv.withoutSource) out(`      ${m.category}: ${m.name}  [${m.sources.join('; ') || 'no source data'}]`)
+    }
   }
-  if (c.runes.toRemove.length) {
-    out('    REMOVE from exclude.names:')
-    for (const r of c.runes.toRemove) out(`      - ${r.name}  (${r.reason}${r.sources.length ? `; sources: ${r.sources.join('; ')}` : ''})`)
+  for (const x of c.shared) {
+    out(`\n== Shared category ${x.category} (shown by: ${x.environments.join(', ')}) ==`)
+    if (!x.orphans.length) out('  no orphans: every listed item with source data is shown by a built-in environment')
+    else out('  ORPHANS (listed with source data, shown by no built-in environment):')
+    for (const o of x.orphans) out(`    - ${o.name}  (sources: ${o.sources.join('; ')})`)
+    for (const o of x.overlaps) out(`  info: "${o.name}" is shown by several environments: ${o.environments.join(', ')} (not drift)`)
   }
-  for (const n of c.runes.noSourceData) out(`    info: "${n}" has no source data, so it stays included (not auto-excluded)`)
-  for (const n of c.runes.excludedNoSource) out(`    info: "${n}" is in exclude.names but has no source data to verify it (not drift)`)
-  for (const n of c.runes.notListed) out(`    info: "${n}" is in exclude.names but not currently listed by poe.ninja (not drift)`)
-  out(`\n[2] Expedition-sourced items missing from the environment (all ${c.categoriesChecked} exchange categories)`)
-  if (!c.missing.length) out('    none')
-  for (const m of c.missing) out(`    ${m.category}: ${m.name}  <-  ${m.sources.join('; ')}${m.onlyExpedition ? ' (Expedition only)' : ''}`)
-  out(`\n    info: environment items outside Runes without an Expedition source: ${c.withoutExpeditionSource.length} (not drift)`)
-  for (const m of c.withoutExpeditionSource) out(`      ${m.category}: ${m.name}  [${m.sources.join('; ') || 'no source data'}]`)
-  out(`\nenvironment resolves to ${c.environmentRows} rows. RESULT: ${c.drift ? 'DRIFT (see above)' : 'in sync'}`)
+  out(`\nRESULT: ${c.drift ? 'DRIFT (see above)' : 'in sync'}`)
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -611,6 +771,7 @@ async function main() {
       item: { type: 'string', multiple: true },
       category: { type: 'string', multiple: true },
       'all-exchange': { type: 'boolean' },
+      check: { type: 'boolean' },
       'check-expedition': { type: 'boolean' },
       'save-discovery': { type: 'string' },
       source: { type: 'string' },
@@ -620,6 +781,7 @@ async function main() {
       'cache-dir': { type: 'string' },
       shared: { type: 'string' },
       'max-age-days': { type: 'string' },
+      config: { type: 'string' },
       help: { type: 'boolean', short: 'h' }
     },
     strict: true
@@ -636,7 +798,7 @@ async function main() {
   const items = values.item ?? []
   const categoriesWanted = values.category ?? []
   const filter = makeFilter(values)
-  const checkMode = values['check-expedition'] || (!items.length && !categoriesWanted.length && !values['all-exchange'])
+  const checkMode = values.check || values['check-expedition'] || (!items.length && !categoriesWanted.length && !values['all-exchange'])
   if (filter.active && !categoriesWanted.length && !values['all-exchange'])
     throw new ExitError(2, '--source/--via need --category or --all-exchange')
 
@@ -649,8 +811,17 @@ async function main() {
   const shardKeys = Object.keys(discovery.files).filter((k) => /^bases-/.test(k)).sort()
   const shards = await Promise.all(shardKeys.map((k) => loadFile(http, cacheDir, discovery.files[k])))
   const index = buildIndex(core, shards)
-  checkLayout(index, project)
-  const ctx = { http, project, index, discovery, cacheDir, league: null, overviews: new Map(), config: loadConfig() }
+  // config.json is only needed (and only validated) by --check
+  const config = checkMode ? loadConfig(resolve(values.config ?? join(skillDir, 'config.json'))) : null
+  // The layout guard runs after the staleness canary (a stale cache also makes names stop resolving), so it is
+  // triggered by whichever mode runs the canary first; lookups without live data run it right away.
+  let guarded = false
+  const guard = () => {
+    if (guarded) return
+    guarded = true
+    checkLayout(index, project, config)
+  }
+  const ctx = { http, project, index, discovery, cacheDir, league: null, overviews: new Map(), config, guard }
 
   // Which categories this run needs (deduplicated), and with them the economy API budget.
   const wantedCategories = values['all-exchange']
@@ -665,7 +836,13 @@ async function main() {
         ).values()
       ]
   const needed = new Map(wantedCategories.map((c) => [`${c.kind}:${c.type}`, c]))
-  if (checkMode) for (const c of project.CATEGORIES) if (c.kind === 'exchange') needed.set(`${c.kind}:${c.type}`, c)
+  const plan = checkMode ? planCheck(project, config) : null
+  if (plan) {
+    const calls = (values.league ? 0 : 1) + plan.needed.size
+    if (calls > MAX_CHECK_API_REQUESTS)
+      throw new ExitError(2, `config.json and the built-in environments would need ${calls} economy API calls for the check (limit ${MAX_CHECK_API_REQUESTS}); trim the rules, coverage or environments`)
+    for (const [k, c] of plan.needed) needed.set(k, c)
+  }
   // Category lookups also fetch the Runes category once as the data-coverage canary.
   const runes = project.CATEGORIES.find((c) => c.kind === 'exchange' && c.type === 'Runes')
   if (wantedCategories.length && runes) needed.set(`${runes.kind}:${runes.type}`, runes)
@@ -675,7 +852,6 @@ async function main() {
 
   const result = {}
   let code = 0
-  if (items.length) result.items = itemMode(index, items)
   if (wantedCategories.length) {
     // Not every category has full source data (some Fragments and Lineage gems legitimately have none), so the
     // staleness canary is the Runes category, which is fully covered.
@@ -683,11 +859,16 @@ async function main() {
       const ov = await fetchOverview(ctx, runes)
       checkCoverage(liveNames(runes, ov), index)
     }
+    guard()
     result.categories = await categoryMode(ctx, wantedCategories, filter)
   }
   if (checkMode) {
-    result.check = await checkExpedition(ctx)
+    result.check = await checkEnvironments(ctx, plan)
     if (result.check.drift) code = 1
+  }
+  if (items.length) {
+    guard()
+    result.items = itemMode(index, items)
   }
 
   if (values.json) {

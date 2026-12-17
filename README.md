@@ -90,7 +90,9 @@ Stored in `<userData>/settings.json` (on Windows `%APPDATA%\poe2-econ`); in the 
 ## Environments
 
 An environment is a named set of sources; each source is a poe.ninja category, optionally narrowed with matchers.
-The built-in ones live in `src/shared/environments.ts` (currently Expedition). Add your own, or override a built-in
+The built-in ones live in `src/shared/environments.ts` (Expedition, Currency, Fragments, Abyssal, Uncut Gems, Lineage Gems, Essences, Soul Cores & Idols, Ritual
+Omens, Liquid Emotions, Catalysts, Forgemarks & Bloodmarks; Expedition runes and the Abyssal / Ritual Omens omen lists are
+chosen by exact names from poe.ninja's item sources). Add your own, or override a built-in
 one, in `<userData>/environments.json`. The sidebar button **Edit environments** opens an in-app editor (a textarea
 with the JSON text, **Save**, and the warnings shown inline) with an **Open in external editor** button, and
 **Reload** re-reads the file after an external edit. The file is created with a commented example the first time. It
@@ -153,8 +155,8 @@ If one source fails to load, the others still render and the failure is listed i
 
 `.claude/skills/poe-item-sources/` is a Claude Code project skill (dev tooling, never used by the app at runtime). It
 looks up poe.ninja's item "Source:" data (for example Rune of Renown comes from Expedition > Verisium Remnants),
-filters items by source or crafting input, and checks that the built-in Expedition environment is still in sync (its runes
-must come from the sources listed in the skill's `config.json`, today Expedition and Core Drop Pool):
+filters items by source or crafting input, and checks that the built-in environments are still in sync (the rules in the
+skill's `config.json`: Expedition runes, Abyssal and Ritual Omens omens, plus Expedition coverage):
 `node .claude/skills/poe-item-sources/scripts/item-sources.mjs` (needs Node 24+: it loads the project's TypeScript with
 Node's built-in type stripping). See its `SKILL.md` for the workflow (including how the
 data is discovered through the built-in browser).

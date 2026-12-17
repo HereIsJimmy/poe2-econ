@@ -12,7 +12,7 @@ import {
   type ProxyLike
 } from '../src/worker/api'
 import type { SourcesData } from '../src/shared/resolveService'
-import { allExpeditionOverviews } from './helpers'
+import { allExpeditionOverviews, exchangeFixture } from './helpers'
 
 const ORIGIN = 'https://app.test'
 const expedition = BUILTIN_ENVIRONMENTS[0]
@@ -130,6 +130,31 @@ describe('POST /api/resolve', () => {
     await post(validBody({ force: true }))
     expect(proxy.getSources).toHaveBeenCalledTimes(3)
     expect(proxy.getLeagues).toHaveBeenCalledTimes(1)
+  })
+
+  it('resolves another built-in environment by id with one proxy call carrying its kind/type pairs', async () => {
+    proxy.getSources.mockImplementation(async () => ({
+      sources: {
+        ...expeditionData,
+        'exchange:Abyss': { body: exchangeFixture('Abyss'), fetchedAt: FETCHED_AT }
+      }
+    }))
+    const res = await post(validBody({ envId: 'abyssal' }))
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as ResolvedEnvironment
+    expect(body.envId).toBe('abyssal')
+    expect(body.errors).toEqual([])
+    // 5 Abyss items + the 2 Abyss omens of the Ritual fixture
+    expect(body.rows).toHaveLength(7)
+    expect(proxy.getSources).toHaveBeenCalledTimes(1)
+    expect(proxy.getSources).toHaveBeenCalledWith(
+      LEAGUE,
+      [
+        { kind: 'exchange', type: 'Abyss' },
+        { kind: 'exchange', type: 'Ritual' }
+      ],
+      false
+    )
   })
 
   it('only sends kind/type pairs to the proxy: matchers never reach the Durable Object', async () => {

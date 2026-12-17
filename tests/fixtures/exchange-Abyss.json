@@ -1,0 +1,167 @@
+{
+ "core": {
+  "items": [
+   {
+    "id": "divine",
+    "name": "Divine Orb",
+    "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/currencymodvalues.webp",
+    "category": "Currency",
+    "detailsId": "divine-orb"
+   },
+   {
+    "id": "exalted",
+    "name": "Exalted Orb",
+    "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/currencyaddmodtorare.webp",
+    "category": "Currency",
+    "detailsId": "exalted-orb"
+   },
+   {
+    "id": "chaos",
+    "name": "Chaos Orb",
+    "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/currencyrerollrare.webp",
+    "category": "Currency",
+    "detailsId": "chaos-orb"
+   }
+  ],
+  "rates": {
+   "exalted": 204,
+   "chaos": 28
+  },
+  "primary": "divine",
+  "secondary": "chaos"
+ },
+ "lines": [
+  {
+   "id": "altered-collarbone",
+   "primaryValue": 0.5171,
+   "volumePrimaryValue": 61.8,
+   "maxVolumeCurrency": "chaos",
+   "maxVolumeRate": 0.06906,
+   "sparkline": {
+    "totalChange": -19.82,
+    "data": [
+     null,
+     null,
+     0,
+     -27.26,
+     -32.3,
+     -38.19,
+     -19.82
+    ]
+   }
+  },
+  {
+   "id": "amanamus-gaze",
+   "primaryValue": 7.51,
+   "volumePrimaryValue": 319.2,
+   "maxVolumeCurrency": "divine",
+   "maxVolumeRate": 0.1332,
+   "sparkline": {
+    "totalChange": 150.3,
+    "data": [
+     null,
+     0,
+     3.07,
+     58.83,
+     123.9,
+     150.8,
+     150.3
+    ]
+   }
+  },
+  {
+   "id": "ancient-rib",
+   "primaryValue": 1.54,
+   "volumePrimaryValue": 1247,
+   "maxVolumeCurrency": "chaos",
+   "maxVolumeRate": 0.02316,
+   "sparkline": {
+    "totalChange": 516.9,
+    "data": [
+     null,
+     0,
+     75.27,
+     150.8,
+     259.1,
+     439.7,
+     516.9
+    ]
+   }
+  },
+  {
+   "id": "preserved-cranium",
+   "primaryValue": 0.1403,
+   "volumePrimaryValue": 92.72,
+   "maxVolumeCurrency": "chaos",
+   "maxVolumeRate": 0.2545,
+   "sparkline": {
+    "totalChange": -12.98,
+    "data": [
+     null,
+     0,
+     -22.47,
+     -18.28,
+     -18.95,
+     -25.45,
+     -12.98
+    ]
+   }
+  },
+  {
+   "id": "tecrods-gaze",
+   "primaryValue": 9.48,
+   "volumePrimaryValue": 644.3,
+   "maxVolumeCurrency": "divine",
+   "maxVolumeRate": 0.1055,
+   "sparkline": {
+    "totalChange": 262.9,
+    "data": [
+     null,
+     null,
+     0,
+     45.07,
+     128.3,
+     227.9,
+     262.9
+    ]
+   }
+  }
+ ],
+ "items": [
+  {
+   "id": "altered-collarbone",
+   "name": "Altered Collarbone",
+   "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/breachdesecration.webp",
+   "category": "Abyss",
+   "detailsId": "altered-collarbone"
+  },
+  {
+   "id": "amanamus-gaze",
+   "name": "Amanamu's Gaze",
+   "image": "https://assets.poe.ninja/poe2/items/soulcore/amanamusgaze.webp",
+   "category": "Abyss",
+   "detailsId": "amanamus-gaze"
+  },
+  {
+   "id": "ancient-rib",
+   "name": "Ancient Rib",
+   "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/ancientribs.webp",
+   "category": "Abyss",
+   "detailsId": "ancient-rib"
+  },
+  {
+   "id": "preserved-cranium",
+   "name": "Preserved Cranium",
+   "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/preservedcranium.webp",
+   "category": "Abyss",
+   "detailsId": "preserved-cranium"
+  },
+  {
+   "id": "tecrods-gaze",
+   "name": "Tecrod's Gaze",
+   "image": "https://assets.poe.ninja/poe2/items/soulcore/tecrodsgaze.webp",
+   "category": "Abyss",
+   "detailsId": "tecrods-gaze"
+  }
+ ]
+}

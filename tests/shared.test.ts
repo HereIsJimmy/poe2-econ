@@ -73,6 +73,24 @@ describe('environments', () => {
   it('validates the built-ins', () => {
     for (const e of BUILTIN_ENVIRONMENTS) expect(validateEnvironment(e).error).toBeUndefined()
   })
+  it('has unique built-in ids, in the documented order', () => {
+    const ids = BUILTIN_ENVIRONMENTS.map((e) => e.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(ids).toEqual([
+      'expedition',
+      'currency',
+      'fragments',
+      'abyssal',
+      'uncut-gems',
+      'lineage-gems',
+      'essences',
+      'soul-cores-idols',
+      'ritual-omens',
+      'liquid-emotions',
+      'catalysts',
+      'forgemarks'
+    ])
+  })
   it('strips comments but not slashes inside strings', () => {
     expect(JSON.parse(stripJsonComments('[ // c\n "http://x//y" /* z */ ]'))).toEqual(['http://x//y'])
   })
@@ -96,6 +114,7 @@ describe('environments', () => {
     const merged = mergeEnvironments(BUILTIN_ENVIRONMENTS, user)
     expect(merged.map((e) => [e.id, e.name])).toEqual([
       ['expedition', 'My Expedition'],
+      ...BUILTIN_ENVIRONMENTS.slice(1).map((e) => [e.id, e.name]),
       ['new', 'New']
     ])
   })
@@ -120,10 +139,17 @@ describe('environments', () => {
     )
     expect(warnings).toHaveLength(2)
     expect(warnings[0]).toMatch(/duplicate id "expedition"/)
-    expect(mergeEnvironments(BUILTIN_ENVIRONMENTS, user).map((e) => e.name)).toEqual(['First', 'X1'])
+    expect(mergeEnvironments(BUILTIN_ENVIRONMENTS, user).map((e) => e.name)).toEqual([
+      'First',
+      ...BUILTIN_ENVIRONMENTS.slice(1).map((e) => e.name),
+      'X1'
+    ])
     // mergeEnvironments is also safe on its own with duplicates
     const raw = [mk('expedition', 'A'), mk('expedition', 'B')].map((e) => validateEnvironment(e).env!)
-    expect(mergeEnvironments(BUILTIN_ENVIRONMENTS, raw).map((e) => e.name)).toEqual(['A'])
+    expect(mergeEnvironments(BUILTIN_ENVIRONMENTS, raw).map((e) => e.name)).toEqual([
+      'A',
+      ...BUILTIN_ENVIRONMENTS.slice(1).map((e) => e.name)
+    ])
   })
   it('warns on malformed JSON', () => {
     const warnings: string[] = []

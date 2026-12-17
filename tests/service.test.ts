@@ -9,6 +9,7 @@ import { buildResolved, fetchSources, resolveEnvironmentData } from '@shared/res
 import { exchangeFixture, MemoryCacheStore } from './helpers'
 
 const expedition = BUILTIN_ENVIRONMENTS[0]
+const builtinIds = BUILTIN_ENVIRONMENTS.map((e) => e.id)
 let dir: string
 let calls: string[]
 let store: MemoryCacheStore
@@ -102,7 +103,7 @@ describe('loadEnvironments', () => {
     await writeFile(file(), text, 'utf8')
     const res = loadEnvironments(file())
     expect(res.warnings).toEqual([])
-    expect(res.environments.map((e) => e.id)).toEqual(['expedition', 'mine'])
+    expect(res.environments.map((e) => e.id)).toEqual([...builtinIds, 'mine'])
   })
 
   it('returns parse and validation warnings', async () => {
@@ -116,7 +117,7 @@ describe('loadEnvironments', () => {
     )
     const res = loadEnvironments(file())
     expect(res.warnings).toHaveLength(2)
-    expect(res.environments.map((e) => e.name)).toEqual(['Expedition', 'A'])
+    expect(res.environments.map((e) => e.name)).toEqual([...BUILTIN_ENVIRONMENTS.map((e) => e.name), 'A'])
 
     await writeFile(file(), '{ broken')
     expect(loadEnvironments(file()).warnings).toHaveLength(1)
@@ -134,7 +135,7 @@ describe('loadEnvironments', () => {
     const edited = '[ { "id": "mine", "name": "Mine", "sources": [ { "kind": "exchange", "type": "Breach", }, ], }, ]'
     const res = saveEnvironmentsText(file(), edited)
     expect(res.warnings).toEqual([])
-    expect(res.environments.map((e) => e.id)).toEqual(['expedition', 'mine'])
+    expect(res.environments.map((e) => e.id)).toEqual([...builtinIds, 'mine'])
     expect(readEnvironmentsText(file())).toBe(edited)
     // invalid text is still saved, with warnings
     expect(saveEnvironmentsText(file(), '{ broken').warnings).toHaveLength(1)
