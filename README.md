@@ -149,6 +149,15 @@ Known `type` values (`src/shared/categories.ts`):
 
 If one source fails to load, the others still render and the failure is listed in the error indicator.
 
+## Tooling
+
+`.claude/skills/poe-item-sources/` is a Claude Code project skill (dev tooling, never used by the app at runtime). It
+looks up poe.ninja's item "Source:" data (for example Rune of Renown comes from Expedition > Verisium Remnants),
+filters items by source or crafting input, and checks that the built-in Expedition environment is still in sync:
+`node .claude/skills/poe-item-sources/scripts/item-sources.mjs` (needs Node 24+: it loads the project's TypeScript with
+Node's built-in type stripping). See its `SKILL.md` for the workflow (including how the
+data is discovered through the built-in browser).
+
 ## Web version (Cloudflare)
 
 The same Vue renderer also runs as a web app on Cloudflare's free plan. The web version shows **only the built-in

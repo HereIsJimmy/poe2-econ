@@ -41,11 +41,19 @@ describe('Expedition environment', () => {
   })
 
   it('excludes non-matching items of the filtered categories', () => {
-    expect(res.rows.filter((r) => r.sourceType === 'Runes')).toHaveLength(4)
     expect(res.rows.filter((r) => r.sourceType === 'Ritual')).toHaveLength(4)
     expect(res.rows.filter((r) => r.sourceType === 'Fragments')).toHaveLength(1)
-    for (const n of ['Adept Rune', 'Omen of Chance', 'Breachlord Sac', 'An Audience With The King'])
+    for (const n of ['Omen of Chance', 'Breachlord Sac', 'An Audience With The King'])
       expect(byName.has(n), n).toBe(false)
+  })
+
+  it('includes every rune except the Perfect runes crafted with Masterwork Rune', () => {
+    const runes = exchangeFixture('Runes')
+    expect(runes.items.some((i) => i.name === 'Perfect Adept Rune')).toBe(true)
+    expect(res.rows.filter((r) => r.sourceType === 'Runes')).toHaveLength(runes.lines.length - 1)
+    expect(byName.has('Perfect Adept Rune')).toBe(false)
+    for (const n of ['Adept Rune', "Aldur's Legacy", 'Ancient Rune of Blades', 'Emergent Vigour'])
+      expect(byName.has(n), n).toBe(true)
   })
 
   it('normalizes exchange rows', () => {

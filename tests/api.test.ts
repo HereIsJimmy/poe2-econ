@@ -118,7 +118,8 @@ describe('POST /api/resolve', () => {
     const body = (await res.json()) as ResolvedEnvironment
     expect(body.envId).toBe('expedition')
     expect(body.league).toBe(LEAGUE)
-    expect(body.rows).toHaveLength(46)
+    // 13 Expedition + 24 Verisium + 8 Runes (fixture minus Perfect Adept Rune) + 4 Ritual + 1 Fragments
+    expect(body.rows).toHaveLength(50)
     expect(body.rows.some((r) => r.name === 'Perfect Flux')).toBe(true)
     expect(body.errors).toEqual([])
     expect(body.fetchedAt).toBe(new Date(FETCHED_AT).toISOString())
@@ -144,12 +145,12 @@ describe('POST /api/resolve', () => {
 
   it("applies the built-in environment's matchers in the Worker", async () => {
     const body = (await (await post(validBody())).json()) as ResolvedEnvironment
-    // Runes/Ritual/Fragments are narrowed by imageRegex matchers: only the Expedition items survive
+    // Ritual/Fragments are narrowed by imageRegex matchers; Runes drops the Masterwork-crafted Perfect runes
     const count = (type: string) => body.rows.filter((r) => r.sourceType === type).length
-    expect(count('Runes')).toBe(4)
+    expect(count('Runes')).toBe(allExpeditionOverviews()['exchange:Runes'].lines.length - 1)
+    expect(body.rows.some((r) => r.name === 'Perfect Adept Rune')).toBe(false)
     expect(count('Ritual')).toBe(4)
     expect(count('Fragments')).toBe(1)
-    expect(allExpeditionOverviews()['exchange:Runes'].lines.length).toBeGreaterThan(4)
   })
 
   it('passes force through only when it is exactly true', async () => {
