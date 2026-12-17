@@ -182,6 +182,25 @@
      494.6
     ]
    }
+  },
+  {
+   "id": "perfect-adept-rune",
+   "primaryValue": 1,
+   "volumePrimaryValue": 7,
+   "maxVolumeCurrency": "divine",
+   "maxVolumeRate": 1,
+   "sparkline": {
+    "totalChange": 0,
+    "data": [
+     null,
+     null,
+     0,
+     0,
+     2.78,
+     14.04,
+     0
+    ]
+   }
   }
  ],
  "items": [
@@ -240,6 +259,13 @@
    "image": "https://assets.poe.ninja/poe2/items/soulcore/expeditionreligionancientaugment.webp",
    "category": "Expedition",
    "detailsId": "emergent-vigour"
+  },
+  {
+   "id": "perfect-adept-rune",
+   "name": "Perfect Adept Rune",
+   "image": "https://assets.poe.ninja/poe2/items/soulcore/perfectrunedexterity.webp",
+   "category": "Runes",
+   "detailsId": "perfect-adept-rune"
   }
  ]
 }

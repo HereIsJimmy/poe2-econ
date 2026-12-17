@@ -5,11 +5,36 @@ export const BUILTIN_ENVIRONMENTS: Environment[] = [
   {
     id: 'expedition',
     name: 'Expedition',
-    description: 'Fluxes, logbooks, Verisium alloys and ores, crests, Emergent augments, Sagas and the Reliquary Key.',
+    description:
+      'Fluxes, logbooks, Verisium alloys and ores, crests, runes (except Perfect runes crafted with Masterwork Rune), Sagas and the Reliquary Key.',
     sources: [
       { kind: 'exchange', type: 'Expedition' },
       { kind: 'exchange', type: 'Verisium' },
-      { kind: 'exchange', type: 'Runes', include: { imageRegex: '/expedition' } },
+      // All runes except the 14 Perfect runes crafted from a Greater rune + Masterwork Rune (their only source
+      // per poe.ninja's item-source data, checked 2026-12-17). Exact names, so a future Perfect rune with another
+      // source is not hidden by accident.
+      {
+        kind: 'exchange',
+        type: 'Runes',
+        exclude: {
+          names: [
+            'Perfect Adept Rune',
+            'Perfect Body Rune',
+            'Perfect Charging Rune',
+            'Perfect Desert Rune',
+            'Perfect Glacial Rune',
+            'Perfect Inspiration Rune',
+            'Perfect Iron Rune',
+            'Perfect Mind Rune',
+            'Perfect Rebirth Rune',
+            'Perfect Resolve Rune',
+            'Perfect Robust Rune',
+            'Perfect Stone Rune',
+            'Perfect Storm Rune',
+            'Perfect Ward Rune'
+          ]
+        }
+      },
       { kind: 'exchange', type: 'Ritual', include: { imageRegex: 'specialexpeditionpage' } },
       { kind: 'exchange', type: 'Fragments', include: { imageRegex: 'expedition' } }
     ]
