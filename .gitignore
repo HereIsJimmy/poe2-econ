@@ -6,3 +6,9 @@ logs
 dist-web
 .wrangler
 .dev.vars
+
+# Claude Code: personal settings and local tooling (project skills in .claude/skills/ are shared)
+.claude/settings.local.json
+.claude/launch.json
+.claude/hooks/
+.claude/skills/*/.cache/
