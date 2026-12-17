@@ -9,7 +9,9 @@ looting while playing a given mechanic. The app's interface calls environments *
 Per environment you get a sortable, filterable table with the icon, the price in your display currency
 (exalted / divine / chaos), traded volume per hour (Currency Exchange items) or listing count (stash-priced items),
 and a 7-day sparkline with its % change. Rows worth at least the **loot threshold** (in the loot currency you pick) are
-highlighted in gold; rows with too little volume/listings are dimmed as low confidence.
+highlighted in gold; rows with too little volume/listings are dimmed as low confidence. Each row has **Wiki** and
+**PoE2DB** buttons: the first searches the PoE2 wiki for the item (an exact title opens its page), the second its PoE2DB page (PoE2DB's search cannot
+be prefilled); a " (Level N)" suffix is dropped from the name.
 
 ## Run it
 

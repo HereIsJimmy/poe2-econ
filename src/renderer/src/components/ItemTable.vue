@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { convertValue, formatNumber, formatPercent } from '@shared/format'
+import { itemLinkName, poe2DbUrl, poe2WikiSearchUrl } from '@shared/links'
 import type { ResolvedEnvironment, Row } from '@shared/types'
 import { useAppStore } from '../stores/app'
 import Sparkline from './Sparkline.vue'
@@ -149,6 +150,7 @@ function toggleCat(label: string): void {
             </th>
             <th class="sortable num" @click="sortBy('volume')">Volume/h &middot; Listings {{ arrow('volume') }}</th>
             <th class="sortable" @click="sortBy('change')">7 days {{ arrow('change') }}</th>
+            <th class="links-col" />
           </tr>
         </thead>
         <tbody>
@@ -201,6 +203,24 @@ function toggleCat(label: string): void {
                   {{ formatPercent(r.change7d) }}
                 </span>
               </div>
+            </td>
+            <td class="links-col">
+              <a
+                class="link-btn"
+                :href="poe2WikiSearchUrl(r.name)"
+                target="_blank"
+                rel="noopener noreferrer"
+                :title="`Search ${itemLinkName(r.name)} on the PoE2 Wiki`"
+                >Wiki</a
+              >
+              <a
+                class="link-btn"
+                :href="poe2DbUrl(r.name)"
+                target="_blank"
+                rel="noopener noreferrer"
+                :title="`${itemLinkName(r.name)} on PoE2DB`"
+                >PoE2DB</a
+              >
             </td>
           </tr>
         </tbody>
@@ -319,6 +339,30 @@ th.num {
 .icon-col img {
   display: block;
   object-fit: contain;
+}
+.links-col {
+  white-space: nowrap;
+  width: 1%;
+  text-align: right;
+}
+.link-btn {
+  display: inline-block;
+  padding: 2px 8px;
+  font-size: 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-dim);
+  text-decoration: none;
+  margin-left: 4px;
+}
+.link-btn:hover {
+  color: var(--gold);
+  border-color: var(--gold);
+  background: var(--bg-hover);
+}
+.link-btn:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
 }
 tbody tr:hover {
   background: var(--bg-hover);
