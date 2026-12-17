@@ -47,11 +47,13 @@ describe('Expedition environment', () => {
       expect(byName.has(n), n).toBe(false)
   })
 
-  it('includes every rune except the Perfect runes crafted with Masterwork Rune', () => {
+  it('includes the Expedition and core drop pool runes, not the Masterwork-crafted or Megaliths ones', () => {
     const runes = exchangeFixture('Runes')
-    expect(runes.items.some((i) => i.name === 'Perfect Adept Rune')).toBe(true)
-    expect(res.rows.filter((r) => r.sourceType === 'Runes')).toHaveLength(runes.lines.length - 1)
+    for (const n of ['Perfect Adept Rune', 'Greater Rune of Tithing'])
+      expect(runes.items.some((i) => i.name === n), n).toBe(true)
+    expect(res.rows.filter((r) => r.sourceType === 'Runes')).toHaveLength(runes.lines.length - 2)
     expect(byName.has('Perfect Adept Rune')).toBe(false)
+    expect(byName.has('Greater Rune of Tithing')).toBe(false)
     for (const n of ['Adept Rune', "Aldur's Legacy", 'Ancient Rune of Blades', 'Emergent Vigour'])
       expect(byName.has(n), n).toBe(true)
   })

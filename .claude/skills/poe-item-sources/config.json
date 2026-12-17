@@ -1,0 +1,7 @@
+{
+  "expedition": {
+    "runes": {
+      "allowedSources": ["Expedition", "Core Drop Pool"]
+    }
+  }
+}

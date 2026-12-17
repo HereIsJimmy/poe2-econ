@@ -6,12 +6,13 @@ export const BUILTIN_ENVIRONMENTS: Environment[] = [
     id: 'expedition',
     name: 'Expedition',
     description:
-      'Fluxes, logbooks, Verisium alloys and ores, crests, runes (except Perfect runes crafted with Masterwork Rune), Sagas and the Reliquary Key.',
+      'Fluxes, logbooks, Verisium alloys and ores, crests, runes from Expedition and the core drop pool, Sagas and the Reliquary Key.',
     sources: [
       { kind: 'exchange', type: 'Expedition' },
       { kind: 'exchange', type: 'Verisium' },
-      // All runes except the 14 Perfect runes crafted from a Greater rune + Masterwork Rune (their only source
-      // per poe.ninja's item-source data, checked 2026-12-17). Exact names, so a future Perfect rune with another
+      // Runes whose source is Expedition or Core Drop Pool (per poe.ninja's item-source data, checked 2026-12-17);
+      // every other rune is excluded by exact name: the 14 Perfect runes crafted from a Greater rune + Masterwork
+      // Rune and the 4 Greater runes from The Ezomyte Megaliths. Exact names, so a future rune with another
       // source is not hidden by accident.
       {
         kind: 'exchange',
@@ -31,7 +32,11 @@ export const BUILTIN_ENVIRONMENTS: Environment[] = [
             'Perfect Robust Rune',
             'Perfect Stone Rune',
             'Perfect Storm Rune',
-            'Perfect Ward Rune'
+            'Perfect Ward Rune',
+            'Greater Rune of Alacrity',
+            'Greater Rune of Leadership',
+            'Greater Rune of Nobility',
+            'Greater Rune of Tithing'
           ]
         }
       },

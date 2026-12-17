@@ -332,6 +332,21 @@ async function pickLeague(http, project, wanted) {
   return body[0].id
 }
 
+/** Rules that live next to the script (config.json): today the sources the Expedition environment accepts for runes. */
+function loadConfig() {
+  const file = join(skillDir, 'config.json')
+  let value
+  try {
+    value = JSON.parse(readFileSync(file, 'utf8'))
+  } catch (e) {
+    throw new ExitError(2, `cannot read ${file}: ${e.message}`)
+  }
+  const allowed = value?.expedition?.runes?.allowedSources
+  if (!Array.isArray(allowed) || !allowed.length || !allowed.every((x) => typeof x === 'string' && x.trim()))
+    throw new ExitError(2, `${file}: expedition.runes.allowedSources must be a non-empty array of source names`)
+  return { runesAllowedSources: allowed.map((x) => x.trim()) }
+}
+
 /** One request per `kind:type` per run, however many modes need it. */
 function fetchOverview(ctx, category) {
   const key = `${category.kind}:${category.type}`
@@ -429,7 +444,8 @@ async function categoryMode(ctx, categories, filter) {
 
 /**
  * Expedition environment vs. poe.ninja's sources:
- *  1. the Runes exclude list must equal the set of Masterwork-only runes;
+ *  1. the Runes exclude list must equal the live runes that have source data but none from an allowed source
+ *     (config.json, matched on the top-level path element, case-insensitively);
  *  2. every item with an Expedition source must be in the environment (using the project's real resolveEnvironment).
  */
 async function checkExpedition(ctx) {
@@ -458,22 +474,31 @@ async function checkExpedition(ctx) {
   const excluded = runesSource?.exclude?.names ?? []
   const runeCategory = exchange.find((c) => c.type === 'Runes')
   const listed = listedNames(runeCategory, overviews.get('Runes'), priced.get('Runes'))
-  const isMasterworkOnly = (name) => {
-    const s = lookup(index, name).sources
-    return s.length > 0 && s.every((r) => r.relation === 'craft' && (r.via ?? '').includes('Masterwork Rune'))
-  }
-  const masterwork = [...listed].filter(isMasterworkOnly)
+  const allowedLower = new Set(ctx.config.runesAllowedSources.map((x) => x.toLowerCase()))
+  const hasAllowedSource = (sources) => sources.some((r) => allowedLower.has((r.path[0] ?? '').toLowerCase()))
+  // Runes without any source data are never auto-excluded: they are reported as info only.
+  const noSourceData = [...listed].filter((n) => !lookup(index, n).sources.length)
+  const noSourceLower = new Set(noSourceData.map((n) => n.toLowerCase()))
+  const shouldExclude = [...listed].filter((n) => {
+    const sources = lookup(index, n).sources
+    return sources.length > 0 && !hasAllowedSource(sources)
+  })
   // resolve.ts compares exclude names case-insensitively, so do the same
   const excludedLower = new Set(excluded.map((n) => n.toLowerCase()))
-  const masterworkLower = new Set(masterwork.map((n) => n.toLowerCase()))
+  const shouldExcludeLower = new Set(shouldExclude.map((n) => n.toLowerCase()))
   const listedLower = new Set([...listed].map((n) => n.toLowerCase()))
-  const toAdd = masterwork.filter((n) => !excludedLower.has(n.toLowerCase()))
+  const toAdd = shouldExclude
+    .filter((n) => !excludedLower.has(n.toLowerCase()))
+    .map((name) => ({ name, sources: lookup(index, name).sources.map((s) => s.text) }))
   const toRemove = []
   const notListed = []
+  const excludedNoSource = []
   for (const name of excluded) {
-    if (masterworkLower.has(name.toLowerCase())) continue
-    if (listedLower.has(name.toLowerCase()))
-      toRemove.push({ name, reason: 'in the category but not Masterwork-only', sources: lookup(index, name).sources.map((s) => s.text) })
+    const lower = name.toLowerCase()
+    if (shouldExcludeLower.has(lower)) continue
+    if (noSourceLower.has(lower)) excludedNoSource.push(name)
+    else if (listedLower.has(lower))
+      toRemove.push({ name, reason: 'has an allowed source', sources: lookup(index, name).sources.map((s) => s.text) })
     else notListed.push(name)
   }
   const notes = []
@@ -482,11 +507,14 @@ async function checkExpedition(ctx) {
   const runes = {
     live: priced.get('Runes').length,
     listed: listed.size,
-    masterworkOnly: masterwork.length,
+    allowedSources: ctx.config.runesAllowedSources,
+    shouldExclude: shouldExclude.length,
     excluded: excluded.length,
     toAdd,
     toRemove,
     notListed,
+    noSourceData: noSourceData.filter((n) => !excludedLower.has(n.toLowerCase())),
+    excludedNoSource,
     notes,
     inSync: !toAdd.length && !toRemove.length && !notes.length
   }
@@ -552,18 +580,20 @@ function printCategories(results, filter) {
 function printCheck(c, ctx) {
   header(ctx)
   out('\nExpedition environment vs poe.ninja item sources')
-  out(`\n[1] Runes: Masterwork-only exclude list`)
-  out(`    runes listed ${c.runes.listed} (${c.runes.live} priced); Masterwork-only (every source is a craft via Masterwork Rune) ${c.runes.masterworkOnly}; exclude.names ${c.runes.excluded}`)
+  out(`\n[1] Runes: allowed sources ${c.runes.allowedSources.join(', ')}`)
+  out(`    runes listed ${c.runes.listed} (${c.runes.live} priced); with source data but none allowed ${c.runes.shouldExclude}; exclude.names ${c.runes.excluded}`)
   if (c.runes.inSync) out('    IN SYNC')
   for (const n of c.runes.notes) out(`    NOTE: ${n}`)
   if (c.runes.toAdd.length) {
     out('    ADD to exclude.names:')
-    for (const n of c.runes.toAdd) out(`      + ${n}`)
+    for (const r of c.runes.toAdd) out(`      + ${r.name}  (sources: ${r.sources.join('; ')})`)
   }
   if (c.runes.toRemove.length) {
     out('    REMOVE from exclude.names:')
     for (const r of c.runes.toRemove) out(`      - ${r.name}  (${r.reason}${r.sources.length ? `; sources: ${r.sources.join('; ')}` : ''})`)
   }
+  for (const n of c.runes.noSourceData) out(`    info: "${n}" has no source data, so it stays included (not auto-excluded)`)
+  for (const n of c.runes.excludedNoSource) out(`    info: "${n}" is in exclude.names but has no source data to verify it (not drift)`)
   for (const n of c.runes.notListed) out(`    info: "${n}" is in exclude.names but not currently listed by poe.ninja (not drift)`)
   out(`\n[2] Expedition-sourced items missing from the environment (all ${c.categoriesChecked} exchange categories)`)
   if (!c.missing.length) out('    none')
@@ -620,7 +650,7 @@ async function main() {
   const shards = await Promise.all(shardKeys.map((k) => loadFile(http, cacheDir, discovery.files[k])))
   const index = buildIndex(core, shards)
   checkLayout(index, project)
-  const ctx = { http, project, index, discovery, cacheDir, league: null, overviews: new Map() }
+  const ctx = { http, project, index, discovery, cacheDir, league: null, overviews: new Map(), config: loadConfig() }
 
   // Which categories this run needs (deduplicated), and with them the economy API budget.
   const wantedCategories = values['all-exchange']
