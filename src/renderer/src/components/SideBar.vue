@@ -5,13 +5,15 @@ import EnvironmentsEditor from './EnvironmentsEditor.vue'
 
 const store = useAppStore()
 const editing = ref(false)
+// Ids whose icon failed to load: the image is hidden and an empty placeholder keeps the names aligned.
+const failedIcons = ref(new Set<string>())
 </script>
 
 <template>
   <aside class="side">
-    <h2>Environments</h2>
+    <h2>Categories</h2>
     <div v-if="store.environmentWarnings.length" class="warnings" role="alert">
-      <strong>environments problems</strong>
+      <strong>custom categories problems</strong>
       <div v-for="(w, i) in store.environmentWarnings" :key="i">{{ w }}</div>
     </div>
     <ul>
@@ -21,14 +23,27 @@ const editing = ref(false)
           :class="{ active: env.id === store.selectedEnvId }"
           @click="store.selectEnvironment(env.id)"
         >
-          <span class="name">{{ env.name }}</span>
-          <span v-if="env.description" class="desc">{{ env.description }}</span>
+          <img
+            v-if="env.icon && !failedIcons.has(env.id)"
+            class="env-icon"
+            :src="env.icon"
+            alt=""
+            width="32"
+            height="32"
+            loading="lazy"
+            @error="failedIcons.add(env.id)"
+          />
+          <span v-else class="env-icon"></span>
+          <span class="text">
+            <span class="name">{{ env.name }}</span>
+            <span v-if="env.description" class="desc">{{ env.description }}</span>
+          </span>
         </button>
       </li>
     </ul>
     <!-- Custom environments (the editor and environments.json) are desktop-only. -->
     <div v-if="store.platform === 'electron'" class="foot">
-      <button @click="editing = true">Edit environments</button>
+      <button @click="editing = true">Edit categories</button>
       <button title="Re-read environments.json" @click="store.reloadEnvironments()">Reload</button>
     </div>
     <EnvironmentsEditor v-if="editing && store.platform === 'electron'" @close="editing = false" />
@@ -60,8 +75,8 @@ ul {
 }
 .env {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  gap: 10px;
   width: 100%;
   text-align: left;
   padding: 8px 10px;
@@ -79,6 +94,18 @@ ul {
 .env.active {
   background: var(--gold-bg);
   border-left-color: var(--gold);
+}
+.env-icon {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  object-fit: contain;
+}
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 .name {
   font-weight: 600;

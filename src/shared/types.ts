@@ -80,14 +80,23 @@ export type Overview = ExchangeOverview | StashOverview
 
 export type DisplayCurrency = 'exalted' | 'divine' | 'chaos'
 
-export interface Settings {
-  /** League id; null = use the first league returned by poe.ninja (current challenge league). */
-  league: string | null
+/** The settings that can differ per environment: the displayed currency and the loot filter. */
+export interface ViewSettings {
   displayCurrency: DisplayCurrency
   /** In `lootCurrency`. Rows worth at least this much are highlighted as LOOT. */
   lootThreshold: number
   /** Currency the loot threshold is expressed in (independent of the display currency). */
   lootCurrency: DisplayCurrency
+}
+
+export interface Settings extends ViewSettings {
+  /** League id; null = use the first league returned by poe.ninja (current challenge league). */
+  league: string | null
+  /**
+   * `displayCurrency`, `lootThreshold` and `lootCurrency` above are the defaults for every environment; an
+   * environment listed here (by id) overrides the fields it names. Only values that differ from the defaults are stored.
+   */
+  environmentViews: Record<string, Partial<ViewSettings>>
   /** In primary currency per hour; exchange rows below are dimmed as low confidence. */
   minVolume: number
   /** Stash rows with fewer listings are dimmed as low confidence. */
@@ -125,6 +134,8 @@ export interface Environment {
   id: string
   name: string
   description?: string
+  /** Image URL shown next to the name in the sidebar (https on assets.poe.ninja or web.poecdn.com, the hosts the page's CSP allows). */
+  icon?: string
   sources: EnvironmentSource[]
 }
 

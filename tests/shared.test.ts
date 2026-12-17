@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   BUILTIN_ENVIRONMENTS,
   ENVIRONMENTS_FILE_TEMPLATE,
+  ICON_HOSTS,
   mergeEnvironments,
   parseUserEnvironments,
   stripJsonComments,
@@ -62,10 +63,58 @@ describe('settings validation', () => {
       displayCurrency: 'exalted',
       lootThreshold: 10,
       lootCurrency: 'exalted',
+      environmentViews: {},
       minVolume: 1,
       minListings: 5,
       contact: ''
     })
+  })
+  it('validates per-environment view overrides', () => {
+    const ok = validateSettingsPatch({
+      environmentViews: { expedition: { displayCurrency: 'divine', lootThreshold: 1 }, currency: { lootCurrency: 'chaos' } }
+    })
+    expect(ok.errors).toEqual([])
+    expect(ok.valid.environmentViews).toEqual({
+      expedition: { displayCurrency: 'divine', lootThreshold: 1 },
+      currency: { lootCurrency: 'chaos' }
+    })
+    const bad: unknown[] = [
+      null,
+      [],
+      'x',
+      { expedition: { displayCurrency: 'gold' } },
+      { expedition: { lootThreshold: -1 } },
+      { expedition: { minVolume: 3 } },
+      { expedition: 'divine' },
+      { ['x'.repeat(101)]: {} },
+      { '': {} },
+      Object.fromEntries(Array.from({ length: 201 }, (_, i) => [`env-${i}`, {}]))
+    ]
+    for (const environmentViews of bad) {
+      const r = validateSettingsPatch({ environmentViews })
+      expect(r.errors.length, JSON.stringify(environmentViews).slice(0, 60)).toBeGreaterThan(0)
+      expect(r.valid.environmentViews).toBeUndefined()
+    }
+  })
+  it('loads saved overrides leniently: invalid entries are dropped one by one, extra entries ignored', () => {
+    const raw = {
+      environmentViews: { ok: { lootThreshold: 3 }, bad: { displayCurrency: 'gold' }, unknown: { minVolume: 1 }, notObj: 7 }
+    }
+    const strict = validateSettingsPatch(raw)
+    expect(strict.valid.environmentViews).toBeUndefined()
+    expect(strict.errors.length).toBeGreaterThan(0)
+    const lenient = validateSettingsPatch(raw, { lenient: true })
+    expect(lenient.valid.environmentViews).toEqual({ ok: { lootThreshold: 3 } })
+
+    const many = Object.fromEntries(Array.from({ length: 205 }, (_, i) => [`env-${i}`, { lootThreshold: i }]))
+    expect(Object.keys(validateSettingsPatch({ environmentViews: many }, { lenient: true }).valid.environmentViews!)).toHaveLength(200)
+    expect(validateSettingsPatch({ environmentViews: many }).valid.environmentViews).toBeUndefined()
+  })
+  it('keeps a "__proto__" environment id as a plain entry', () => {
+    const r = validateSettingsPatch(JSON.parse('{"environmentViews":{"__proto__":{"lootThreshold":3}}}'))
+    expect(r.errors).toEqual([])
+    expect(Object.hasOwn(r.valid.environmentViews!, '__proto__')).toBe(true)
+    expect(({} as Record<string, unknown>).lootThreshold).toBeUndefined()
   })
 })
 
@@ -155,6 +204,33 @@ describe('environments', () => {
     const warnings: string[] = []
     expect(parseUserEnvironments('{ not json', (m) => warnings.push(m))).toEqual([])
     expect(warnings).toHaveLength(1)
+  })
+  it('gives every built-in an https icon on an allowed host', () => {
+    for (const e of BUILTIN_ENVIRONMENTS) {
+      expect(e.icon, e.id).toBeTruthy()
+      const u = new URL(e.icon!)
+      expect(u.protocol, e.id).toBe('https:')
+      expect(ICON_HOSTS as readonly string[], e.id).toContain(u.hostname)
+    }
+    const icon = (id: string) => BUILTIN_ENVIRONMENTS.find((e) => e.id === id)!.icon!
+    expect(icon('abyssal').endsWith('preservedjawbone.webp')).toBe(true)
+    expect(icon('ritual-omens')).toContain('VoodooOmens3Red')
+  })
+  it('keeps a valid icon and rejects invalid ones', () => {
+    const mk = (icon: unknown) => ({ id: 'a', name: 'A', icon, sources: [{ kind: 'exchange', type: 'Breach' }] })
+    const url = 'https://web.poecdn.com/gen/image/x/y/z.png'
+    expect(validateEnvironment(mk(url)).env?.icon).toBe(url)
+    expect(validateEnvironment(mk('https://assets.poe.ninja/poe2/items/a.webp')).error).toBeUndefined()
+    const msg = '"icon" must be an https URL on assets.poe.ninja or web.poecdn.com'
+    for (const bad of [
+      'http://web.poecdn.com/a.png',
+      'https://example.com/a.png',
+      7,
+      'not a url',
+      'https://web.poecdn.com/' + 'a'.repeat(1001)
+    ])
+      expect(validateEnvironment(mk(bad)).error, String(bad)).toBe(msg)
+    expect(validateEnvironment({ id: 'a', name: 'A', sources: [{ kind: 'exchange', type: 'Breach' }] }).env?.icon).toBeUndefined()
   })
 })
 

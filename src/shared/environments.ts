@@ -1,12 +1,17 @@
 import { findCategory } from './categories'
 import type { Environment, EnvironmentSource, EnvironmentsResult, ItemMatcher } from './types'
 
+/** Hosts an environment icon may come from; they match `img-src` in src/renderer/index.html. */
+export const ICON_HOSTS = ['assets.poe.ninja', 'web.poecdn.com'] as const
+
 export const BUILTIN_ENVIRONMENTS: Environment[] = [
   {
     id: 'expedition',
     name: 'Expedition',
     description:
       'Fluxes, logbooks, Verisium alloys and ores, crests, runes from Expedition and the core drop pool, Sagas and the Reliquary Key.',
+    icon:
+      'https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvRXhwZWRpdGlvbi9CYXJ0ZXJSZWZyZXNoQ3VycmVuY3kiLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/8a4fe1f468/BarterRefreshCurrency.png',
     sources: [
       { kind: 'exchange', type: 'Expedition' },
       { kind: 'exchange', type: 'Verisium' },
@@ -48,18 +53,24 @@ export const BUILTIN_ENVIRONMENTS: Environment[] = [
     id: 'currency',
     name: 'Currency',
     description: 'Orbs, shards, and the other stackable currency.',
+    icon:
+      'https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQ3VycmVuY3lNb2RWYWx1ZXMiLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/2986e220b3/CurrencyModValues.png',
     sources: [{ kind: 'exchange', type: 'Currency' }]
   },
   {
     id: 'fragments',
     name: 'Fragments',
     description: 'Fragments, keys, invitations and signets for bosses and encounters.',
+    icon:
+      'https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQnJlYWNoL0JyZWFjaHN0b25lIiwic2NhbGUiOjEsInJlYWxtIjoicG9lMiJ9XQ/d60587d724/Breachstone.png',
     sources: [{ kind: 'exchange', type: 'Fragments' }]
   },
   {
     id: 'abyssal',
     name: 'Abyssal',
     description: 'Abyssal bones and gazes, plus the Abyss omens.',
+    icon:
+      'https://assets.poe.ninja/poe2/items/stackablecurrency/preservedjawbone.webp',
     sources: [
       { kind: 'exchange', type: 'Abyss' },
       // The 8 omens whose source is Abyss (per poe.ninja's item-source data, checked 2026-12-17; every omen has
@@ -86,24 +97,32 @@ export const BUILTIN_ENVIRONMENTS: Environment[] = [
     id: 'uncut-gems',
     name: 'Uncut Gems',
     description: 'Uncut gems of every level.',
+    icon:
+      'https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvR2Vtcy9VbmN1dFN1cHBvcnRHZW0iLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/d1ffe1c951/UncutSupportGem.png',
     sources: [{ kind: 'exchange', type: 'UncutGems' }]
   },
   {
     id: 'lineage-gems',
     name: 'Lineage Gems',
     description: 'Lineage support gems.',
+    icon:
+      'https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvR2Vtcy9OZXcvTmV3U3VwcG9ydC9MaW5lYWdlL1dpbGRzaGFyZHMiLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/6d700adf17/Wildshards.png',
     sources: [{ kind: 'exchange', type: 'LineageSupportGems' }]
   },
   {
     id: 'essences',
     name: 'Essences',
     description: 'Essences, including the greater and perfect ones.',
+    icon:
+      'https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvRXNzZW5jZS9HcmVhdGVyQXR0cmlidXRlRXNzZW5jZSIsInNjYWxlIjoxLCJyZWFsbSI6InBvZTIifV0/8a8cb823af/GreaterAttributeEssence.png',
     sources: [{ kind: 'exchange', type: 'Essences' }]
   },
   {
     id: 'soul-cores-idols',
     name: 'Soul Cores & Idols',
     description: 'Soul cores and idols.',
+    icon:
+      'https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvU291bENvcmVzL0dyZWF0ZXJTb3VsQ29yZU1hbmEiLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/1437190de2/GreaterSoulCoreMana.png',
     sources: [
       { kind: 'exchange', type: 'SoulCores' },
       { kind: 'exchange', type: 'Idols' }
@@ -113,6 +132,8 @@ export const BUILTIN_ENVIRONMENTS: Environment[] = [
     id: 'ritual-omens',
     name: 'Ritual Omens',
     description: 'Omens from the Ritual mechanic (not the Abyss omens or the Expedition Sagas).',
+    icon:
+      'https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvT21lbnMvVm9vZG9vT21lbnMzUmVkIiwic2NhbGUiOjEsInJlYWxtIjoicG9lMiJ9XQ/9cfdcc9e1a/VoodooOmens3Red.png',
     sources: [
       // Every Ritual-category item except the 8 Abyss omens and the 4 Expedition Sagas (per poe.ninja's
       // item-source data, checked 2026-12-17). Exact names, so a brand-new omen shows up until it is checked.
@@ -142,29 +163,37 @@ export const BUILTIN_ENVIRONMENTS: Environment[] = [
     id: 'liquid-emotions',
     name: 'Liquid Emotions',
     description: 'Liquid emotions for Delirium.',
+    icon:
+      'https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvRGlzdGlsbGVkRW1vdGlvbnMvRGlzdGlsbGVkUGFyYW5vaWEiLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/279e807e8f/DistilledParanoia.png',
     sources: [{ kind: 'exchange', type: 'Delirium' }]
   },
   {
     id: 'catalysts',
     name: 'Catalysts',
     description: 'Catalysts, Breach splinters and breachstones.',
+    icon:
+      'https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQnJlYWNoL0JyZWFjaENhdGFseXN0TWFuYSIsInNjYWxlIjoxLCJyZWFsbSI6InBvZTIifV0/61d3a7a832/BreachCatalystMana.png',
     sources: [{ kind: 'exchange', type: 'Breach' }]
   },
   {
     id: 'forgemarks',
     name: 'Forgemarks & Bloodmarks',
     description: 'Forgemarks and Bloodmarks.',
+    icon:
+      'https://assets.poe.ninja/poe2/items/stackablecurrency/crimsoniron.webp',
     sources: [{ kind: 'exchange', type: 'Forgemarks' }]
   }
 ]
 
 /** Content written to <userData>/environments.json when it does not exist (JSON with comments). */
-export const ENVIRONMENTS_FILE_TEMPLATE = `// poe2-econ custom environments (JSON with // and /* */ comments allowed).
-// An entry with the same "id" as a built-in environment overrides it.
+export const ENVIRONMENTS_FILE_TEMPLATE = `// poe2-econ custom categories (JSON with // and /* */ comments allowed).
+// An entry with the same "id" as a built-in category overrides it.
 // Remove the leading "//" of the example below to enable it, then restart or refresh the app.
 //
-// Each source is one poe.ninja category ("kind": "exchange" | "stash"; "type" as in the README).
-// Without "include" the whole category is used; "exclude" is applied after "include".
+// "icon" is optional: an https image URL on assets.poe.ninja or web.poecdn.com.
+//
+// Each source is one poe.ninja item type ("kind": "exchange" | "stash"; "type" as in the README).
+// Without "include" every item of that type is used; "exclude" is applied after "include".
 // A matcher matches an item if ANY of its criteria match (regexes are case-insensitive):
 //   ids        exchange id / stash detailsId
 //   names      exact item names
@@ -175,6 +204,7 @@ export const ENVIRONMENTS_FILE_TEMPLATE = `// poe2-econ custom environments (JSO
   //   "id": "my-breach",
   //   "name": "Breach (mine)",
   //   "description": "Catalysts plus a few fragments",
+  //   "icon": "https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQnJlYWNoL0JyZWFjaENhdGFseXN0TWFuYSIsInNjYWxlIjoxLCJyZWFsbSI6InBvZTIifV0/61d3a7a832/BreachCatalystMana.png",
   //   "sources": [
   //     { "kind": "exchange", "type": "Breach" },
   //     {
@@ -254,6 +284,16 @@ const isObj = (v: unknown): v is Record<string, unknown> =>
 const isStringArray = (v: unknown): v is string[] =>
   Array.isArray(v) && v.every((x) => typeof x === 'string')
 
+function isIconUrl(v: unknown): v is string {
+  if (typeof v !== 'string' || v.length > 1000) return false
+  try {
+    const u = new URL(v)
+    return u.protocol === 'https:' && (ICON_HOSTS as readonly string[]).includes(u.hostname)
+  } catch {
+    return false
+  }
+}
+
 function validateMatcher(raw: unknown, where: string): { matcher?: ItemMatcher; error?: string } {
   if (!isObj(raw)) return { error: `${where} must be an object` }
   const m: ItemMatcher = {}
@@ -285,6 +325,8 @@ export function validateEnvironment(raw: unknown): { env?: Environment; error?: 
   if (typeof raw.name !== 'string' || !raw.name.trim()) return { error: 'missing "name"' }
   if (raw.description !== undefined && typeof raw.description !== 'string')
     return { error: '"description" must be a string' }
+  if (raw.icon !== undefined && !isIconUrl(raw.icon))
+    return { error: '"icon" must be an https URL on assets.poe.ninja or web.poecdn.com' }
   if (!Array.isArray(raw.sources) || raw.sources.length === 0)
     return { error: '"sources" must be a non-empty array' }
   const sources: EnvironmentSource[] = []
@@ -305,6 +347,7 @@ export function validateEnvironment(raw: unknown): { env?: Environment; error?: 
   }
   const env: Environment = { id: raw.id.trim(), name: raw.name.trim(), sources }
   if (raw.description) env.description = raw.description
+  if (raw.icon !== undefined) env.icon = raw.icon as string
   return { env }
 }
 
@@ -320,7 +363,7 @@ export function parseUserEnvironments(text: string, warn: (msg: string) => void 
     return []
   }
   if (!Array.isArray(data)) {
-    warn('environments.json must contain an array of environments')
+    warn('environments.json must contain an array of categories')
     return []
   }
   const out: Environment[] = []

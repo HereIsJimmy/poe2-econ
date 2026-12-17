@@ -131,7 +131,7 @@ describe('loadEnvironments', () => {
 
   it('reads the template text (creating the file) and saves edited text as-is', async () => {
     const text = readEnvironmentsText(file())
-    expect(text).toContain('poe2-econ custom environments')
+    expect(text).toContain('poe2-econ custom categories')
     const edited = '[ { "id": "mine", "name": "Mine", "sources": [ { "kind": "exchange", "type": "Breach", }, ], }, ]'
     const res = saveEnvironmentsText(file(), edited)
     expect(res.warnings).toEqual([])

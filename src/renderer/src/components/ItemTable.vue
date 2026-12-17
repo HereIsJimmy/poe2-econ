@@ -43,15 +43,15 @@ watch(categories, (cats) => {
 function currencyIcon(id: string): string | undefined {
   return core.value?.items.find((i) => i.id === id)?.image
 }
-const displayIcon = computed(() => currencyIcon(settings.value.displayCurrency))
+const displayIcon = computed(() => currencyIcon(store.view.displayCurrency))
 const primaryIcon = computed(() => (core.value ? currencyIcon(core.value.primary) : undefined))
 
 function displayValue(r: Row): number | null {
-  return core.value ? convertValue(r.valuePrimary, core.value, settings.value.displayCurrency) : null
+  return core.value ? convertValue(r.valuePrimary, core.value, store.view.displayCurrency) : null
 }
 function isLoot(r: Row): boolean {
-  const v = core.value ? convertValue(r.valuePrimary, core.value, settings.value.lootCurrency) : null
-  return v !== null && v >= settings.value.lootThreshold
+  const v = core.value ? convertValue(r.valuePrimary, core.value, store.view.lootCurrency) : null
+  return v !== null && v >= store.view.lootThreshold
 }
 function lowConfidence(r: Row): string | null {
   if (r.kind === 'exchange' && r.volumePrimary !== undefined && r.volumePrimary < settings.value.minVolume)
@@ -136,7 +136,7 @@ function toggleCat(label: string): void {
       <span class="summary">{{ rows.length }} items &middot; {{ lootCount }} worth looting</span>
     </div>
 
-    <div v-if="!resolved.rows.length" class="empty">No items found for this environment in {{ resolved.league }}.</div>
+    <div v-if="!resolved.rows.length" class="empty">No items found for this category in {{ resolved.league }}.</div>
     <div v-else-if="!rows.length" class="empty">No items match the current filter.</div>
     <div v-else class="scroll">
       <table>
@@ -145,7 +145,7 @@ function toggleCat(label: string): void {
             <th class="icon-col" />
             <th class="sortable" @click="sortBy('name')">Item {{ arrow('name') }}</th>
             <th class="sortable num" @click="sortBy('value')">
-              Value ({{ settings.displayCurrency }}) {{ arrow('value') }}
+              Value ({{ store.view.displayCurrency }}) {{ arrow('value') }}
             </th>
             <th class="sortable num" @click="sortBy('volume')">Volume/h &middot; Listings {{ arrow('volume') }}</th>
             <th class="sortable" @click="sortBy('change')">7 days {{ arrow('change') }}</th>
@@ -162,7 +162,6 @@ function toggleCat(label: string): void {
             <td>
               <div class="name">
                 {{ r.name }}
-                <span v-if="isLoot(r)" class="loot-badge">LOOT</span>
                 <span v-if="r.corrupted" class="corrupted">corrupted</span>
               </div>
               <div class="sub">
@@ -336,16 +335,6 @@ tr.dim td {
 }
 .name {
   font-weight: 600;
-}
-.loot-badge {
-  margin-left: 6px;
-  padding: 1px 6px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.8px;
-  color: #1a1408;
-  background: var(--gold);
-  border-radius: 3px;
 }
 .corrupted {
   margin-left: 6px;

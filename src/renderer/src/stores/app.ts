@@ -1,8 +1,9 @@
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, toRaw } from 'vue'
 import { defineStore } from 'pinia'
 import { DEFAULT_SETTINGS } from '@shared/settings'
+import { applyViewToAll, hasEnvironmentView, setEnvironmentView, viewDiffersFromAll, viewSettingsFor } from '@shared/viewSettings'
 import { api } from '../api'
-import type { Environment, EnvironmentsResult, League, ResolvedEnvironment, Settings } from '@shared/types'
+import type { Environment, EnvironmentsResult, League, ResolvedEnvironment, Settings, ViewSettings } from '@shared/types'
 
 /** Electron wraps errors thrown in IPC handlers; show only the original message. */
 function messageOf(e: unknown): string {
@@ -25,6 +26,14 @@ export const useAppStore = defineStore('app', () => {
   let requestSeq = 0
 
   const selectedEnv = computed(() => environments.value.find((e) => e.id === selectedEnvId.value) ?? null)
+
+  // Displayed currency and loot filter of the selected environment (the defaults overlaid with its own override).
+  const view = computed(() => viewSettingsFor(settings.value, selectedEnvId.value))
+  const hasCustomView = computed(() => hasEnvironmentView(settings.value, selectedEnvId.value))
+  // Overrides of environments that no longer exist (a deleted user environment) do not keep the button enabled.
+  const canApplyViewToAll = computed(() =>
+    viewDiffersFromAll(settings.value, view.value, environments.value.map((e) => e.id))
+  )
 
   async function resolveSelected(force: boolean): Promise<void> {
     const envId = selectedEnvId.value
@@ -89,7 +98,8 @@ export const useAppStore = defineStore('app', () => {
   /** Returns an error message when the patch was rejected (nothing is changed in that case). */
   async function updateSettings(patch: Partial<Settings>): Promise<string | null> {
     try {
-      settings.value = await api.updateSettings(patch)
+      // Plain data only: Electron's IPC cannot clone Vue's reactive proxies, and settings are JSON-safe.
+      settings.value = await api.updateSettings(JSON.parse(JSON.stringify(patch)) as Partial<Settings>)
     } catch (e) {
       return messageOf(e)
     }
@@ -99,6 +109,28 @@ export const useAppStore = defineStore('app', () => {
       await resolveSelected(false)
     }
     return null
+  }
+
+  // View changes replace the whole overrides map, so they run one at a time, each built from the settings as they are
+  // when it runs: two quick changes cannot overwrite each other.
+  let viewQueue: Promise<unknown> = Promise.resolve()
+  function queued<T>(task: () => Promise<T>): Promise<T> {
+    const run = viewQueue.then(task)
+    viewQueue = run.catch(() => undefined)
+    return run
+  }
+
+  /** Changes the view settings of the selected environment only; same return value as `updateSettings`. */
+  function updateView(patch: Partial<ViewSettings>): Promise<string | null> {
+    const envId = selectedEnvId.value // the environment selected when the change was made
+    // before an environment is selected there is nothing to override: change the defaults
+    return queued(() => updateSettings(envId ? setEnvironmentView(toRaw(settings.value), envId, patch) : patch))
+  }
+
+  /** "Set to All categories": the selected environment's view becomes the default and every override goes. */
+  function applyViewToAllEnvironments(): Promise<string | null> {
+    const current = { ...view.value } // the view on screen when the button was pressed
+    return queued(() => updateSettings(applyViewToAll(toRaw(settings.value), current)))
   }
 
   async function openEnvironmentsFile(): Promise<void> {
@@ -141,6 +173,9 @@ export const useAppStore = defineStore('app', () => {
     environmentWarnings,
     selectedEnvId,
     selectedEnv,
+    view,
+    hasCustomView,
+    canApplyViewToAll,
     league,
     resolved,
     loading,
@@ -150,6 +185,8 @@ export const useAppStore = defineStore('app', () => {
     selectEnvironment,
     refresh,
     updateSettings,
+    updateView,
+    applyViewToAllEnvironments,
     openEnvironmentsFile,
     reloadEnvironments,
     readEnvironmentsText,

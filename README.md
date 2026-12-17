@@ -3,12 +3,13 @@
 A desktop app (Electron + Vue 3), also deployable as a web app on Cloudflare (see
 [Web version (Cloudflare)](#web-version-cloudflare)), that shows **Path of Exile 2** economy prices from [poe.ninja](https://poe.ninja)
 grouped into **environments**: game mechanics such as Expedition. The idea is to know at a glance what is worth
-looting while playing a given mechanic.
+looting while playing a given mechanic. The app's interface calls environments **categories**; the code, the
+`environments.json` file and the `environmentViews` setting keep the name environment.
 
 Per environment you get a sortable, filterable table with the icon, the price in your display currency
 (exalted / divine / chaos), traded volume per hour (Currency Exchange items) or listing count (stash-priced items),
-and a 7-day sparkline with its % change. Rows worth at least the **loot threshold** (in exalted) are highlighted as
-`LOOT`; rows with too little volume/listings are dimmed as low confidence.
+and a 7-day sparkline with its % change. Rows worth at least the **loot threshold** (in the loot currency you pick) are
+highlighted in gold; rows with too little volume/listings are dimmed as low confidence.
 
 ## Run it
 
@@ -80,12 +81,19 @@ Stored in `<userData>/settings.json` (on Windows `%APPDATA%\poe2-econ`); in the 
 | field             | default      | meaning                                                         |
 | ----------------- | ------------ | --------------------------------------------------------------- |
 | `league`          | `null`       | league id; `null` = first league returned (current challenge)   |
-| `displayCurrency` | `"exalted"`  | `exalted`, `divine` or `chaos`                                  |
-| `lootThreshold`   | `10`         | in `lootCurrency`; rows worth at least this are marked `LOOT`   |
-| `lootCurrency`    | `"exalted"`  | `exalted`, `divine` or `chaos`; independent of `displayCurrency` |
+| `displayCurrency` | `"exalted"`  | default for every environment: `exalted`, `divine` or `chaos`   |
+| `lootThreshold`   | `10`         | default for every environment, in `lootCurrency`; rows worth at least this are highlighted |
+| `lootCurrency`    | `"exalted"`  | default for every environment: `exalted`, `divine` or `chaos`; independent of `displayCurrency` |
+| `environmentViews`| `{}`         | per-environment overrides of the three fields above, by environment id (only the values that differ are stored) |
 | `minVolume`       | `1`          | primary currency traded per hour; exchange rows below are dimmed |
 | `minListings`     | `5`          | stash rows with fewer listings are dimmed                       |
 | `contact`         | `""`         | optional contact appended to the User-Agent (desktop only)      |
+
+The displayed currency and the loot filter (threshold and its currency) are **per environment**: changing them in the
+top bar only affects the selected environment, which then shows a small `custom` marker. **Set to All categories**
+makes the selected environment's values the default for every environment (including ones added later) and drops all
+per-environment overrides. League, `minVolume`, `minListings` and `contact` are global. Settings saved before this
+change load unchanged and become the defaults.
 
 ## Environments
 
@@ -93,15 +101,17 @@ An environment is a named set of sources; each source is a poe.ninja category, o
 The built-in ones live in `src/shared/environments.ts` (Expedition, Currency, Fragments, Abyssal, Uncut Gems, Lineage Gems, Essences, Soul Cores & Idols, Ritual
 Omens, Liquid Emotions, Catalysts, Forgemarks & Bloodmarks; Expedition runes and the Abyssal / Ritual Omens omen lists are
 chosen by exact names from poe.ninja's item sources). Add your own, or override a built-in
-one, in `<userData>/environments.json`. The sidebar button **Edit environments** opens an in-app editor (a textarea
+one, in `<userData>/environments.json`. The sidebar button **Edit categories** opens an in-app editor (a textarea
 with the JSON text, **Save**, and the warnings shown inline) with an **Open in external editor** button, and
 **Reload** re-reads the file after an external edit. The file is created with a commented example the first time. It
 is a JSON array and may contain `//` and `/* */` comments, a BOM and trailing commas. Entries with the same `id` as a
 built-in override it; invalid entries are skipped with a warning. **Custom environments are desktop-only**: the web
-version shows only the built-in environments (no editor, no `environments.json`).
+version shows only the built-in environments (no editor, no `environments.json`). The built-ins show poe.ninja's
+category icons in the sidebar (Abyssal uses the Preserved Jawbone icon); a custom entry may set `"icon"` to an https
+image URL on `assets.poe.ninja` or `web.poecdn.com` (the hosts the app's Content-Security-Policy allows).
 
 ```ts
-interface Environment { id: string; name: string; description?: string; sources: EnvironmentSource[] }
+interface Environment { id: string; name: string; description?: string; icon?: string; sources: EnvironmentSource[] }
 
 interface EnvironmentSource {
   kind: 'exchange' | 'stash'

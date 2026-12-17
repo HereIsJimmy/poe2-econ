@@ -192,7 +192,7 @@ describe('POST /api/resolve', () => {
       const res = await post(validBody({ envId }))
       expect(res.status, envId).toBe(404)
       expectJsonHeaders(res)
-      expect(((await res.json()) as { error: string }).error).toMatch(/Unknown environment/)
+      expect(((await res.json()) as { error: string }).error).toMatch(/Unknown category/)
     }
     expect(proxy.getSources).not.toHaveBeenCalled()
     expect(proxy.getLeagues).not.toHaveBeenCalled()

@@ -41,13 +41,13 @@ export function registerIpc({ app, onRendered }: IpcDeps): void {
     if (!req || typeof req.envId !== 'string' || typeof req.league !== 'string' || !req.league)
       throw new Error('Invalid resolve request')
     const env = loadEnvironments(environmentsFile).environments.find((e) => e.id === req.envId)
-    if (!env) throw new Error(`Unknown environment "${req.envId}"`)
+    if (!env) throw new Error(`Unknown category "${req.envId}"`)
     return resolveEnvironmentData(client, env, req.league, req.force === true)
   })
 
   ipcMain.handle(IPC.readEnvironmentsText, () => readEnvironmentsText(environmentsFile))
   ipcMain.handle(IPC.saveEnvironmentsText, (_e, text: unknown): EnvironmentsResult => {
-    if (typeof text !== 'string' || text.length > MAX_ENVIRONMENTS_TEXT) throw new Error('Invalid environments text')
+    if (typeof text !== 'string' || text.length > MAX_ENVIRONMENTS_TEXT) throw new Error('Invalid categories text')
     return saveEnvironmentsText(environmentsFile, text)
   })
 

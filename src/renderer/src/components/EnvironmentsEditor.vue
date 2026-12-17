@@ -45,17 +45,17 @@ async function openExternal(): Promise<void> {
 <template>
   <div class="backdrop" @mousedown.self="emit('close')" @keydown.esc="emit('close')">
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="env-editor-title">
-      <h3 id="env-editor-title">Edit environments</h3>
+      <h3 id="env-editor-title">Edit categories</h3>
       <p class="hint">
-        A JSON array of environments (<code>//</code> and <code>/* */</code> comments and trailing commas are fine).
-        An entry with the id of a built-in environment overrides it.
+        A JSON array of categories (<code>//</code> and <code>/* */</code> comments and trailing commas are fine).
+        An entry with the id of a built-in category overrides it.
       </p>
       <textarea
         ref="area"
         v-model="text"
         class="editor"
         spellcheck="false"
-        aria-label="Environments JSON"
+        aria-label="Categories JSON"
         :disabled="!loaded"
         @input="saved = false"
       />

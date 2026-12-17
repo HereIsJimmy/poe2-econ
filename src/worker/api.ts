@@ -118,7 +118,7 @@ async function resolve(request: Request, proxy: ProxyLike, ctx: ApiContext): Pro
   if (force !== undefined && typeof force !== 'boolean') return fail(400, '"force" must be a boolean')
 
   const env = BUILTIN_ENVIRONMENTS.find((e) => e.id === envId)
-  if (!env) return fail(404, `Unknown environment "${envId.slice(0, 100)}"`)
+  if (!env) return fail(404, `Unknown category "${envId.slice(0, 100)}"`)
 
   // A league that poe.ninja does not list never costs a Durable Object request: check it against the league list
   // cached in this isolate (one `getLeagues` call when that cache is cold). The Durable Object checks again.
