@@ -1,12 +1,12 @@
-import { BUILTIN_ENVIRONMENTS, ENVIRONMENTS_FILE_TEMPLATE, environmentsFromText } from '@shared/environments'
+import { BUILTIN_ENVIRONMENTS } from '@shared/environments'
 import type { Api } from '@shared/ipc'
-import { webEnvironmentErrors } from '@shared/limits'
 import { DEFAULT_SETTINGS, validateSettingsPatch } from '@shared/settings'
-import type { EnvironmentsResult, LeaguesResult, ResolvedEnvironment, ResolveRequest, Settings } from '@shared/types'
+import type { LeaguesResult, ResolvedEnvironment, ResolveRequest, Settings } from '@shared/types'
 import type { WebResolveBody } from '@shared/webApi'
 
+const NOT_ON_THE_WEB = 'Editing environments is not available in the web version (use the desktop app)'
+
 export const SETTINGS_KEY = 'poe2-econ:settings'
-export const ENVIRONMENTS_KEY = 'poe2-econ:environments'
 
 /** The part of `localStorage` the adapter needs (also lets tests inject a fake). */
 export interface WebStorage {
@@ -101,14 +101,6 @@ export function createWebApi(deps: WebApiDeps = {}): Api {
     }
   }
 
-  const loadEnvironments = (): EnvironmentsResult => {
-    const text = read(ENVIRONMENTS_KEY)
-    // The server's limits are applied here too, so the editor shows them up front instead of at selection time.
-    return text === null
-      ? { environments: BUILTIN_ENVIRONMENTS, warnings: [] }
-      : environmentsFromText(text, BUILTIN_ENVIRONMENTS, webEnvironmentErrors)
-  }
-
   return {
     platform: 'web',
 
@@ -130,27 +122,22 @@ export function createWebApi(deps: WebApiDeps = {}): Api {
       return { ...settings }
     },
 
+    // The web version shows the built-in environments only: no editor, no stored user environments.
     async listEnvironments() {
-      return loadEnvironments()
+      return { environments: BUILTIN_ENVIRONMENTS, warnings: [] }
     },
 
     async readEnvironmentsText() {
-      return read(ENVIRONMENTS_KEY) ?? ENVIRONMENTS_FILE_TEMPLATE
+      throw new Error(NOT_ON_THE_WEB)
     },
 
-    async saveEnvironmentsText(text) {
-      try {
-        storage.setItem(ENVIRONMENTS_KEY, text)
-      } catch (e) {
-        throw new Error(`Could not save in this browser: ${(e as Error).message}`)
-      }
-      return loadEnvironments()
+    async saveEnvironmentsText() {
+      throw new Error(NOT_ON_THE_WEB)
     },
 
     async resolveEnvironment(req: ResolveRequest): Promise<ResolvedEnvironment> {
-      const environment = loadEnvironments().environments.find((e) => e.id === req.envId)
-      if (!environment) throw new Error(`Unknown environment "${req.envId}"`)
-      const body: WebResolveBody = { league: req.league, environment, force: req.force }
+      if (!BUILTIN_ENVIRONMENTS.some((e) => e.id === req.envId)) throw new Error(`Unknown environment "${req.envId}"`)
+      const body: WebResolveBody = { league: req.league, envId: req.envId, force: req.force }
       return call<ResolvedEnvironment>('/api/resolve', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -159,7 +146,7 @@ export function createWebApi(deps: WebApiDeps = {}): Api {
     },
 
     async openEnvironmentsFile() {
-      throw new Error('Opening an external editor is only available in the desktop app')
+      throw new Error(NOT_ON_THE_WEB)
     },
 
     notifyRendered() {

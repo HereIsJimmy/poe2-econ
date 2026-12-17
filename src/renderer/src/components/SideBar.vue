@@ -26,17 +26,12 @@ const editing = ref(false)
         </button>
       </li>
     </ul>
-    <div class="foot">
+    <!-- Custom environments (the editor and environments.json) are desktop-only. -->
+    <div v-if="store.platform === 'electron'" class="foot">
       <button @click="editing = true">Edit environments</button>
-      <button
-        v-if="store.platform === 'electron'"
-        title="Re-read environments.json"
-        @click="store.reloadEnvironments()"
-      >
-        Reload
-      </button>
+      <button title="Re-read environments.json" @click="store.reloadEnvironments()">Reload</button>
     </div>
-    <EnvironmentsEditor v-if="editing" @close="editing = false" />
+    <EnvironmentsEditor v-if="editing && store.platform === 'electron'" @close="editing = false" />
   </aside>
 </template>
 

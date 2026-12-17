@@ -92,11 +92,11 @@ Stored in `<userData>/settings.json` (on Windows `%APPDATA%\poe2-econ`); in the 
 An environment is a named set of sources; each source is a poe.ninja category, optionally narrowed with matchers.
 The built-in ones live in `src/shared/environments.ts` (currently Expedition). Add your own, or override a built-in
 one, in `<userData>/environments.json`. The sidebar button **Edit environments** opens an in-app editor (a textarea
-with the JSON text, **Save**, and the warnings shown inline); on the desktop app it also has **Open in external
-editor**, and **Reload** re-reads the file after an external edit. The file is created with a commented example the
-first time. It is a JSON array and may contain `//` and `/* */` comments, a BOM and trailing commas. Entries with the
-same `id` as a built-in override it; invalid entries are skipped with a warning. On the web version the same text is
-kept in the browser's localStorage instead of a file.
+with the JSON text, **Save**, and the warnings shown inline) with an **Open in external editor** button, and
+**Reload** re-reads the file after an external edit. The file is created with a commented example the first time. It
+is a JSON array and may contain `//` and `/* */` comments, a BOM and trailing commas. Entries with the same `id` as a
+built-in override it; invalid entries are skipped with a warning. **Custom environments are desktop-only**: the web
+version shows only the built-in environments (no editor, no `environments.json`).
 
 ```ts
 interface Environment { id: string; name: string; description?: string; sources: EnvironmentSource[] }
@@ -151,34 +151,31 @@ If one source fails to load, the others still render and the failure is listed i
 
 ## Web version (Cloudflare)
 
-The same Vue renderer also runs as a web app on Cloudflare's free plan.
+The same Vue renderer also runs as a web app on Cloudflare's free plan. The web version shows **only the built-in
+environments**: custom environments (the in-app editor and `environments.json`) are desktop-only. Settings are kept
+in the browser's localStorage.
 
 ```
 browser ── static assets (dist-web, free) ───────────────┐
    │                                                     │ one Worker
    └── /api/leagues, /api/resolve ──> Worker ──getSources──> NinjaProxy Durable Object ──> poe.ninja
-                                      (routing, limits,   (single global instance: NinjaClient +
-                                       rate limit, regex   DO storage cache, whole categories only)
-                                       matching, rows)
+                                      (routing, rate limit, (single global instance: NinjaClient +
+                                       matching, rows)       DO storage cache, whole categories only)
 ```
 
 - **Static assets**: `npm run build:web` builds the renderer into `dist-web/`; the Worker serves it as a SPA and only
   runs first for `/api/*` (static asset requests are free).
 - **Worker** (`src/worker/index.ts`, routing in `src/worker/api.ts`): `GET /api/leagues` and
-  `POST /api/resolve` with `{ league, environment, force? }`. It validates the body (max 32 KB, the shared environment
-  validation, at most 25 sources, regex/list caps), rejects cross-origin requests, and answers JSON with
-  `cache-control: no-store`. A resolve makes **exactly one** Durable Object call (`getSources`); the leagues list is
-  cached in the Worker for 5 minutes, so most `/api/leagues` calls do not reach the Durable Object at all.
-- **User matchers run in the Worker, never in the Durable Object.** The environment's `include`/`exclude` regexes are
-  user input. The Durable Object only receives `{ kind, type }` pairs and returns a slim projection of each whole
-  overview (only the fields resolve reads); the Worker then resolves the rows, so a hostile regex can only burn its
-  own request's CPU budget instead of freezing the one global Durable Object for everybody. As defense in depth the
-  Worker also refuses (400) regexes that can backtrack catastrophically: nested or alternated repeats such as
-  `(a+)+` or `(\w|\w)+!`, more than 3 variable-width quantifiers of any kind (`?`, `*`, `+`, `{n,m}`: `\w?` repeated
-  30 times is exponential too), more than 2 unbounded repeats (`.*.*.*`), `{n,m}` with an upper bound over 10, `{n,}`
-  inside a group, backreferences, lookarounds, over 200 characters, or more than 20 regexes per environment. The
-  in-app editor applies the same checks (plus the 32 KB request size) and shows them as warnings when you save (the
-  offending environment is skipped).
+  `POST /api/resolve` with `{ league, envId, force? }` (body at most 2 KB). `envId` must be the id of a built-in
+  environment (`src/shared/environments.ts`): an unknown id is a 404 and a body carrying an environment definition is a
+  400, both before any Durable Object call. The `league` must be one poe.ninja lists (checked against the Worker's
+  league cache). Cross-origin requests are rejected, and answers are JSON with `cache-control: no-store`. A resolve
+  makes **exactly one** Durable Object data call (`getSources`); the leagues list is cached in the Worker for 5
+  minutes, so most `/api/leagues` calls do not reach the Durable Object at all.
+- **Matching runs in the Worker, never in the Durable Object.** The Durable Object only receives `{ kind, type }`
+  pairs and returns a slim projection of each whole overview (only the fields resolve reads); the Worker applies the
+  environment's `include`/`exclude` matchers and builds the rows, so the single global Durable Object never executes
+  environment logic.
 - **NinjaProxy Durable Object** (`src/worker/ninjaProxy.ts`, logic in `src/worker/proxyCore.ts`): one global
   instance (`idFromName('global')`) that owns the same `NinjaClient` the desktop app uses (TTL, ETags, back-off,
   in-flight dedupe), backed by the Durable Object's storage. It validates the league against its own cached league

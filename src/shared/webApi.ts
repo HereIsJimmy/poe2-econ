@@ -1,11 +1,10 @@
-import type { Environment } from './types'
-
-/** Body of `POST /api/resolve` (web version). The server resolves the full environment definition it is sent. */
+/** Body of `POST /api/resolve` (web version): only built-in environments exist there, so it names one by id. */
 export interface WebResolveBody {
   league: string
-  environment: Environment
+  /** Id of a built-in environment (`BUILTIN_ENVIRONMENTS`). */
+  envId: string
   force?: boolean
 }
 
-/** The Worker rejects request bodies larger than this. */
-export const MAX_RESOLVE_BODY_BYTES = 32 * 1024
+/** The Worker rejects request bodies larger than this (the body is a league name, an id and a flag). */
+export const MAX_RESOLVE_BODY_BYTES = 2 * 1024

@@ -49,7 +49,6 @@ async function openExternal(): Promise<void> {
       <p class="hint">
         A JSON array of environments (<code>//</code> and <code>/* */</code> comments and trailing commas are fine).
         An entry with the id of a built-in environment overrides it.
-        {{ store.platform === 'web' ? 'Stored in this browser only.' : '' }}
       </p>
       <textarea
         ref="area"
