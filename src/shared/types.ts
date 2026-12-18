@@ -80,6 +80,9 @@ export type Overview = ExchangeOverview | StashOverview
 
 export type DisplayCurrency = 'exalted' | 'divine' | 'chaos'
 
+/** How the UI is laid out: `compact` shrinks the sidebar and drops secondary columns and controls. */
+export type DisplayMode = 'normal' | 'compact'
+
 /** The settings that can differ per environment: the displayed currency and the loot filter. */
 export interface ViewSettings {
   displayCurrency: DisplayCurrency
@@ -101,6 +104,8 @@ export interface Settings extends ViewSettings {
   minVolume: number
   /** Stash rows with fewer listings are dimmed as low confidence. */
   minListings: number
+  /** Layout of the UI. Global: it does not change per category. */
+  displayMode: DisplayMode
   /** Optional contact appended to the User-Agent sent to poe.ninja. */
   contact: string
 }

@@ -93,6 +93,22 @@ const rows = computed(() => {
   return list
 })
 
+// Compact keeps only the base type / variant under the name (the item type label is dropped).
+function subText(r: Row): string {
+  return [r.baseType, r.variant].filter(Boolean).join(' - ')
+}
+
+// The volume column is hidden in compact: do not leave the table sorted by it.
+watch(
+  () => store.compact,
+  (c) => {
+    if (c && sortKey.value === 'volume') {
+      sortKey.value = 'value'
+      sortDir.value = 'desc'
+    }
+  }
+)
+
 const lootCount = computed(() => props.resolved.rows.filter(isLoot).length)
 
 function sortBy(k: SortKey): void {
@@ -114,7 +130,7 @@ function toggleCat(label: string): void {
 </script>
 
 <template>
-  <section class="wrap">
+  <section class="wrap" :class="{ compact: store.compact }">
     <div v-if="store.error" class="banner err">{{ store.error }}</div>
     <div v-if="resolved.errors.length" class="banner" :class="bannerClass">
       <div v-for="(e, i) in resolved.errors" :key="i">{{ e.source }}: {{ e.message }}</div>
@@ -140,7 +156,7 @@ function toggleCat(label: string): void {
     <div v-if="!resolved.rows.length" class="empty">No items found for this category in {{ resolved.league }}.</div>
     <div v-else-if="!rows.length" class="empty">No items match the current filter.</div>
     <div v-else class="scroll">
-      <table>
+      <table :class="{ compact: store.compact }">
         <thead>
           <tr>
             <th class="icon-col" />
@@ -148,7 +164,7 @@ function toggleCat(label: string): void {
             <th class="sortable num" @click="sortBy('value')">
               Value ({{ store.view.displayCurrency }}) {{ arrow('value') }}
             </th>
-            <th class="sortable num" @click="sortBy('volume')">Volume/h &middot; Listings {{ arrow('volume') }}</th>
+            <th v-if="!store.compact" class="sortable num" @click="sortBy('volume')">Volume/h &middot; Listings {{ arrow('volume') }}</th>
             <th class="sortable" @click="sortBy('change')">7 days {{ arrow('change') }}</th>
             <th class="links-col" />
           </tr>
@@ -162,15 +178,13 @@ function toggleCat(label: string): void {
           >
             <td class="icon-col"><img :src="r.icon" alt="" width="32" height="32" loading="lazy" /></td>
             <td>
-              <div class="name">
+              <div class="name" :title="store.compact ? r.name : undefined">
                 {{ r.name }}
                 <span v-if="r.corrupted" class="corrupted">corrupted</span>
               </div>
-              <div class="sub">
-                <span class="cat">{{ r.categoryLabel }}</span>
-                <span v-if="r.baseType || r.variant" class="base">
-                  {{ [r.baseType, r.variant].filter(Boolean).join(' - ') }}
-                </span>
+              <div v-if="!store.compact || subText(r)" class="sub">
+                <span v-if="!store.compact" class="cat">{{ r.categoryLabel }}</span>
+                <span v-if="r.baseType || r.variant" class="base">{{ subText(r) }}</span>
               </div>
             </td>
             <td class="num" :title="valueTitle(r)">
@@ -179,7 +193,7 @@ function toggleCat(label: string): void {
                 <img v-if="displayIcon" :src="displayIcon" alt="" class="cur" width="18" height="18" />
               </span>
             </td>
-            <td class="num">
+            <td v-if="!store.compact" class="num">
               <template v-if="r.kind === 'exchange'">
                 <span v-if="r.volumePrimary !== undefined">
                   {{ formatNumber(r.volumePrimary) }}
@@ -196,7 +210,7 @@ function toggleCat(label: string): void {
               <div class="trend">
                 <Sparkline :data="r.sparkline" :change="r.change7d" />
                 <span
-                  v-if="r.change7d !== undefined"
+                  v-if="r.change7d !== undefined && !store.compact"
                   class="pct"
                   :class="r.change7d > 0 ? 'up' : r.change7d < 0 ? 'down' : ''"
                 >
@@ -432,5 +446,36 @@ tr.dim td {
 }
 .pct.down {
   color: var(--down);
+}
+.wrap.compact .tools {
+  padding: 6px 10px;
+  gap: 8px;
+}
+table.compact {
+  width: auto;
+}
+table.compact th,
+table.compact td {
+  white-space: nowrap;
+  padding: 3px 8px;
+}
+table.compact .icon-col {
+  width: auto;
+  padding-right: 0;
+}
+/* A percentage width would make an auto-width table stretch to fill its container. */
+table.compact .links-col {
+  width: auto;
+}
+table.compact .name,
+table.compact .base {
+  display: block;
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+table.compact .icon-col img {
+  width: 24px;
+  height: 24px;
 }
 </style>

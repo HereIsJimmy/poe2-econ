@@ -73,6 +73,25 @@ describe('web api: platform and settings', () => {
     expect(await createWebApi({ storage }).getSettings()).toEqual(DEFAULT_SETTINGS)
   })
 
+  it('loads displayMode as normal when it is missing or invalid, keeping the other valid values', async () => {
+    const storage = new FakeStorage()
+    storage.map.set(SETTINGS_KEY, JSON.stringify({ lootThreshold: 3 }))
+    expect((await createWebApi({ storage }).getSettings()).displayMode).toBe('normal')
+
+    storage.map.set(SETTINGS_KEY, JSON.stringify({ displayMode: 'tiny', lootThreshold: 3 }))
+    expect(await createWebApi({ storage }).getSettings()).toEqual({ ...DEFAULT_SETTINGS, lootThreshold: 3 })
+
+    const { api } = setup()
+    expect((await api.updateSettings({ displayMode: 'compact' })).displayMode).toBe('compact')
+    await expect(api.updateSettings({ displayMode: 'tiny' as never })).rejects.toThrow(/displayMode/)
+  })
+
+  it('persists displayMode across adapters', async () => {
+    const { api, storage } = setup()
+    await api.updateSettings({ displayMode: 'compact' })
+    expect((await createWebApi({ storage }).getSettings()).displayMode).toBe('compact')
+  })
+
   it('round-trips per-environment views and loads old stored settings without them', async () => {
     const { api, storage } = setup()
     const updated = await api.updateSettings(setEnvironmentView(await api.getSettings(), 'currency', { displayCurrency: 'chaos' }))

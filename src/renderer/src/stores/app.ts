@@ -3,7 +3,7 @@ import { defineStore } from 'pinia'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { applyViewToAll, hasEnvironmentView, setEnvironmentView, viewDiffersFromAll, viewSettingsFor } from '@shared/viewSettings'
 import { api } from '../api'
-import type { Environment, EnvironmentsResult, League, ResolvedEnvironment, Settings, ViewSettings } from '@shared/types'
+import type { DisplayMode, Environment, EnvironmentsResult, League, ResolvedEnvironment, Settings, ViewSettings } from '@shared/types'
 
 /** Electron wraps errors thrown in IPC handlers; show only the original message. */
 function messageOf(e: unknown): string {
@@ -24,6 +24,8 @@ export const useAppStore = defineStore('app', () => {
   const initialized = ref(false)
   const platform = api.platform
   let requestSeq = 0
+
+  const compact = computed(() => settings.value.displayMode === 'compact')
 
   const selectedEnv = computed(() => environments.value.find((e) => e.id === selectedEnvId.value) ?? null)
 
@@ -133,6 +135,11 @@ export const useAppStore = defineStore('app', () => {
     return queued(() => updateSettings(applyViewToAll(toRaw(settings.value), current)))
   }
 
+  /** Switches the layout (global, not per category); same return value as `updateSettings`. */
+  function setDisplayMode(mode: DisplayMode): Promise<string | null> {
+    return updateSettings({ displayMode: mode })
+  }
+
   async function openEnvironmentsFile(): Promise<void> {
     const res = await api.openEnvironmentsFile()
     if (res.error) error.value = `Could not open ${res.path}: ${res.error}`
@@ -173,6 +180,7 @@ export const useAppStore = defineStore('app', () => {
     environmentWarnings,
     selectedEnvId,
     selectedEnv,
+    compact,
     view,
     hasCustomView,
     canApplyViewToAll,
@@ -186,6 +194,7 @@ export const useAppStore = defineStore('app', () => {
     refresh,
     updateSettings,
     updateView,
+    setDisplayMode,
     applyViewToAllEnvironments,
     openEnvironmentsFile,
     reloadEnvironments,

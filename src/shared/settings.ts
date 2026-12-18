@@ -1,4 +1,4 @@
-import type { DisplayCurrency, Settings, ViewSettings } from './types'
+import type { DisplayCurrency, DisplayMode, Settings, ViewSettings } from './types'
 
 export const DEFAULT_SETTINGS: Settings = {
   league: null,
@@ -8,10 +8,12 @@ export const DEFAULT_SETTINGS: Settings = {
   environmentViews: {},
   minVolume: 1,
   minListings: 5,
+  displayMode: 'normal',
   contact: ''
 }
 
 export const DISPLAY_CURRENCIES: DisplayCurrency[] = ['exalted', 'divine', 'chaos']
+export const DISPLAY_MODES: DisplayMode[] = ['normal', 'compact']
 
 const nonNegative = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0
 
@@ -109,6 +111,10 @@ export function validateSettingsPatch(raw: unknown, opts: ValidateOptions = {}):
   if ('minListings' in r) {
     if (nonNegative(r.minListings)) valid.minListings = Math.round(r.minListings)
     else errors.push('minListings must be a number >= 0')
+  }
+  if ('displayMode' in r) {
+    if (DISPLAY_MODES.includes(r.displayMode as DisplayMode)) valid.displayMode = r.displayMode as DisplayMode
+    else errors.push('displayMode must be normal or compact')
   }
   if ('contact' in r) {
     if (typeof r.contact !== 'string') errors.push('contact must be a string')
