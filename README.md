@@ -11,7 +11,8 @@ Per environment you get a sortable, filterable table with the icon, the price in
 and a 7-day sparkline with its % change. Rows worth at least the **loot threshold** (in the loot currency you pick) are
 highlighted in gold; rows with too little volume/listings are dimmed as low confidence. Each row has **Wiki** and
 **PoE2DB** buttons: the first searches the PoE2 wiki for the item (an exact title opens its page), the second its PoE2DB page (PoE2DB's search cannot
-be prefilled); a " (Level N)" suffix is dropped from the name.
+be prefilled); both open a new tab (the desktop app opens them in the default browser), and a " (Level N)" suffix is dropped from the name.
+Pressing **R** (outside text fields) refreshes, same as the Refresh button.
 
 ## Run it
 
@@ -89,6 +90,7 @@ Stored in `<userData>/settings.json` (on Windows `%APPDATA%\poe2-econ`); in the 
 | `environmentViews`| `{}`         | per-environment overrides of the three fields above, by environment id (only the values that differ are stored) |
 | `minVolume`       | `1`          | primary currency traded per hour; exchange rows below are dimmed |
 | `minListings`     | `5`          | stash rows with fewer listings are dimmed                       |
+| `displayMode`     | `"normal"`   | `normal` or `compact`; global (not per category)                |
 | `contact`         | `""`         | optional contact appended to the User-Agent (desktop only)      |
 
 The displayed currency and the loot filter (threshold and its currency) are **per environment**: changing them in the
@@ -96,6 +98,16 @@ top bar only affects the selected environment, which then shows a small `custom`
 makes the selected environment's values the default for every environment (including ones added later) and drops all
 per-environment overrides. League, `minVolume`, `minListings` and `contact` are global. Settings saved before this
 change load unchanged and become the defaults.
+
+The density button (four horizontal lines) next to the Refresh and Settings icon buttons in the top bar toggles between
+two display modes (`displayMode`, global: it does not change per category). **Normal** is the full layout. **Compact**
+is a denser one: the sidebar shrinks to a column of category icons (the name and description are in the tooltip; a
+category without an icon shows its first two letters); the League field, the sidebar footer (Edit categories / Reload)
+and the item type label under each name are hidden; **Set to All categories** reads `All`; "updated ..." becomes a
+short age followed by a clock icon (`5min.`, `1h 5min.`); and the table drops the Volume/h and Listings column and the
+`+X%` next to each 7 days chart, with every column only as wide as its content. Settings stays available in both
+modes; click the density button again to go back to Normal and reach Edit categories. Settings saved before this
+option existed load as Normal.
 
 ## Environments
 

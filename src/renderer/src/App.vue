@@ -10,7 +10,7 @@ onMounted(() => store.init())
 </script>
 
 <template>
-  <div class="shell">
+  <div class="shell" :class="{ compact: store.compact }">
     <TopBar class="topbar" />
     <SideBar class="sidebar" />
     <main class="main">
@@ -37,6 +37,9 @@ onMounted(() => store.init())
     'top top'
     'side main';
   height: 100%;
+}
+.shell.compact {
+  grid-template-columns: 64px 1fr;
 }
 .topbar {
   grid-area: top;

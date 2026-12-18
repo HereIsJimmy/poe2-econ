@@ -119,6 +119,26 @@ describe('desktop settings file', () => {
     expect(viewSettingsFor(s, 'currency')).toEqual({ displayCurrency: 'divine', lootThreshold: 2, lootCurrency: 'divine' })
   })
 
+  it('loads displayMode as normal when it is missing or invalid, keeping the other valid values', () => {
+    dir = mkdtempSync(join(tmpdir(), 'poe2econ-settings-'))
+    const file = join(dir, 'settings.json')
+    writeFileSync(file, JSON.stringify({ lootThreshold: 3 }))
+    expect(new SettingsStore(file).get().displayMode).toBe('normal')
+
+    writeFileSync(file, JSON.stringify({ displayMode: 'tiny', lootThreshold: 3, displayCurrency: 'divine' }))
+    expect(new SettingsStore(file).get()).toEqual({ ...DEFAULT_SETTINGS, lootThreshold: 3, displayCurrency: 'divine' })
+
+    writeFileSync(file, JSON.stringify({ displayMode: 'compact' }))
+    expect(new SettingsStore(file).get().displayMode).toBe('compact')
+  })
+
+  it('persists displayMode across store instances', () => {
+    dir = mkdtempSync(join(tmpdir(), 'poe2econ-settings-'))
+    const file = join(dir, 'settings.json')
+    new SettingsStore(file).update({ displayMode: 'compact' })
+    expect(new SettingsStore(file).get().displayMode).toBe('compact')
+  })
+
   it('keeps the valid overrides when one saved override is invalid', () => {
     dir = mkdtempSync(join(tmpdir(), 'poe2econ-settings-'))
     const file = join(dir, 'settings.json')

@@ -27,3 +27,13 @@ export function formatPercent(n: number): string {
   const s = Math.abs(n) >= 100 ? Math.round(n).toString() : n.toFixed(1)
   return `${n > 0 ? '+' : ''}${s}%`
 }
+
+/** "updated ..." text for the age of `fetchedAt` (ISO time) at `now` (ms); '' when unknown. Compact is the short form. */
+export function formatUpdated(fetchedAt: string | null | undefined, now: number, compact: boolean): string {
+  if (!fetchedAt) return ''
+  const mins = Math.max(0, Math.floor((now - Date.parse(fetchedAt)) / 60_000))
+  if (mins < 1) return compact ? '<1min.' : 'updated just now'
+  if (mins < 60) return compact ? `${mins}min.` : `updated ${mins} min ago`
+  const h = Math.floor(mins / 60)
+  return compact ? `${h}h ${mins % 60}min.` : `updated ${h} h ${mins % 60} min ago`
+}

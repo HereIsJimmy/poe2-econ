@@ -9,7 +9,7 @@ import {
   stripTrailingCommas,
   validateEnvironment
 } from '@shared/environments'
-import { formatNumber, formatPercent } from '@shared/format'
+import { formatNumber, formatPercent, formatUpdated } from '@shared/format'
 import { DEFAULT_SETTINGS, validateSettingsPatch } from '@shared/settings'
 import { exchangeOverviewUrl } from '@shared/urls'
 import { isExchangeOverview, isLeagues, isStashOverview } from '@shared/validate'
@@ -30,6 +30,28 @@ describe('formatNumber', () => {
     expect(formatPercent(14.62)).toBe('+14.6%')
     expect(formatPercent(-8.67)).toBe('-8.7%')
     expect(formatPercent(303.8)).toBe('+304%')
+  })
+})
+
+describe('formatUpdated', () => {
+  const t0 = Date.parse('2026-01-01T12:00:00Z')
+  const ago = (mins: number): string => new Date(t0 - mins * 60_000).toISOString()
+  it('writes the long text in normal mode', () => {
+    expect(formatUpdated(ago(0), t0, false)).toBe('updated just now')
+    expect(formatUpdated(ago(5), t0, false)).toBe('updated 5 min ago')
+    expect(formatUpdated(ago(65), t0, false)).toBe('updated 1 h 5 min ago')
+    expect(formatUpdated(null, t0, false)).toBe('')
+    expect(formatUpdated(undefined, t0, false)).toBe('')
+  })
+  it('writes the short text in compact mode', () => {
+    expect(formatUpdated(ago(0), t0, true)).toBe('<1min.')
+    expect(formatUpdated(ago(5), t0, true)).toBe('5min.')
+    expect(formatUpdated(ago(65), t0, true)).toBe('1h 5min.')
+    expect(formatUpdated(null, t0, true)).toBe('')
+  })
+  it('treats a future fetch time as just now', () => {
+    expect(formatUpdated(ago(-3), t0, false)).toBe('updated just now')
+    expect(formatUpdated(ago(-3), t0, true)).toBe('<1min.')
   })
 })
 
@@ -66,8 +88,23 @@ describe('settings validation', () => {
       environmentViews: {},
       minVolume: 1,
       minListings: 5,
+      displayMode: 'normal',
       contact: ''
     })
+  })
+  it('accepts the two display modes', () => {
+    for (const mode of ['normal', 'compact']) {
+      const { valid, errors } = validateSettingsPatch({ displayMode: mode })
+      expect(errors).toEqual([])
+      expect(valid).toEqual({ displayMode: mode })
+    }
+  })
+  it('rejects an invalid display mode', () => {
+    for (const bad of ['tiny', 1, null]) {
+      const { valid, errors } = validateSettingsPatch({ displayMode: bad })
+      expect(errors).toEqual(['displayMode must be normal or compact'])
+      expect(valid.displayMode).toBeUndefined()
+    }
   })
   it('validates per-environment view overrides', () => {
     const ok = validateSettingsPatch({
