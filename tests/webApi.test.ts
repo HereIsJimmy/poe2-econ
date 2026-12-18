@@ -37,6 +37,30 @@ function setup(respond: (call: Call) => Response | Promise<Response> = () => new
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 
+describe('web api: link panel', () => {
+  it('has no link panel, and its methods are harmless', () => {
+    const { api, calls } = setup()
+    expect(api.hasLinkPanel).toBe(false)
+    expect(() => {
+      api.openLinkPanel({ site: 'wiki', name: 'Chaos Orb' })
+      api.setLinkPanelBounds({ x: 0, y: 0, width: 10, height: 10 })
+      api.setLinkPanelBounds(null)
+      api.linkPanelBack()
+      api.linkPanelOpenExternal()
+      api.closeLinkPanel()
+    }).not.toThrow()
+    let called = 0
+    const offState = api.onLinkPanelState(() => called++)
+    const offSmoke = api.onLinkPanelSmokeOpen(() => called++)
+    expect(() => {
+      offState()
+      offSmoke()
+    }).not.toThrow()
+    expect(called).toBe(0)
+    expect(calls).toHaveLength(0)
+  })
+})
+
 describe('web api: platform and settings', () => {
   it('identifies as web and starts from the defaults', async () => {
     const { api } = setup()

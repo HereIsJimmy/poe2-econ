@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { formatUpdated } from '@shared/format'
 import { DISPLAY_CURRENCIES } from '@shared/settings'
 import type { DisplayCurrency } from '@shared/types'
@@ -10,6 +10,8 @@ import SettingsPanel from './SettingsPanel.vue'
 const store = useAppStore()
 const now = ref(Date.now())
 const showSettings = ref(false)
+// The link panel (a native view) must not draw over the settings dialog.
+watch(showSettings, (open) => store.setOverlay('settings', open))
 let timer: ReturnType<typeof setInterval> | undefined
 
 // R refreshes like the Refresh button, except while typing, while loading or while a modal (the categories editor) is open.

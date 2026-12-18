@@ -11,8 +11,21 @@ Per environment you get a sortable, filterable table with the icon, the price in
 and a 7-day sparkline with its % change. Rows worth at least the **loot threshold** (in the loot currency you pick) are
 highlighted in gold; rows with too little volume/listings are dimmed as low confidence. Each row has **Wiki** and
 **PoE2DB** buttons: the first searches the PoE2 wiki for the item (an exact title opens its page), the second its PoE2DB page (PoE2DB's search cannot
-be prefilled); both open a new tab (the desktop app opens them in the default browser), and a " (Level N)" suffix is dropped from the name.
+be prefilled); a " (Level N)" suffix is dropped from the name. On the web both open a new tab; on the desktop see below.
 Pressing **R** (outside text fields) refreshes, same as the Refresh button.
+
+### Link panel (desktop)
+
+In the desktop app a plain left click on **Wiki** or **PoE2DB** shows that page in a panel on the right of the window,
+next to the table (in the compact layout it takes the free space right of the table). The panel header has **Back**
+(also Alt+Left or the mouse back button), **Open in browser** (the page being shown) and **Close** (also **Esc**).
+Ctrl/Shift/Alt/Cmd+click or a middle click opens the system browser instead.
+
+- The panel is a separate browser view with its own cookies (`persist:links`, kept between runs): the wiki's bot check
+  is passed once and PoE2DB's consent choice is remembered, neither shares anything with the app itself.
+- It only navigates within the wiki and PoE2DB. A link to any other site opens in the system browser, and only right
+  after a click or key press in the panel. Permissions (camera, location, notifications...) and downloads are denied.
+- It is hidden while Settings or the categories editor is open, and closes when the app reloads.
 
 ## Run it
 
@@ -36,6 +49,9 @@ Test/debug environment variables:
 - `POE2ECON_USER_DATA=<dir>`: use a throwaway user-data dir (settings, caches, environments file).
 - `POE2ECON_SCREENSHOT=<file.png>`: once the first environment is rendered (or after 25 s), save a screenshot of the
   window to that path and quit.
+- `POE2ECON_SMOKE_PANEL="wiki|Preserved Jawbone"` (with `POE2ECON_SCREENSHOT`): first open the link panel on that item
+  (`wiki` or `poe2db`, then `|`, then the item name), wait for its page to load, and also save a screenshot of the
+  panel to `<file>-panel.png`. The fallback timeout becomes 45 s.
 
 ## Layout
 

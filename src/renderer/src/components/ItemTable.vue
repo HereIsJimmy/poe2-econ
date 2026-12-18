@@ -2,7 +2,8 @@
 import { computed, ref, watch } from 'vue'
 import { convertValue, formatNumber, formatPercent } from '@shared/format'
 import { itemLinkName, poe2DbUrl, poe2WikiSearchUrl } from '@shared/links'
-import type { ResolvedEnvironment, Row } from '@shared/types'
+import type { LinkSite, ResolvedEnvironment, Row } from '@shared/types'
+import { api } from '../api'
 import { useAppStore } from '../stores/app'
 import Sparkline from './Sparkline.vue'
 
@@ -109,6 +110,31 @@ watch(
   }
 )
 
+// Desktop: a plain left click shows the page in the panel; Ctrl/Shift/Meta or another button keeps the link's
+// default (the system browser). The web version keeps the default (a new tab). Alt+click would download the link in
+// Chromium, so it opens the page explicitly (desktop: the system browser, web: a new tab).
+function onLinkClick(e: MouseEvent, site: LinkSite, name: string): void {
+  if (e.button !== 0) return
+  if (e.altKey) {
+    e.preventDefault()
+    const href = (e.currentTarget as HTMLAnchorElement | null)?.href
+    if (href) window.open(href, '_blank', 'noopener,noreferrer')
+    return
+  }
+  if (!api.hasLinkPanel || e.ctrlKey || e.metaKey || e.shiftKey) return
+  e.preventDefault()
+  store.openLink(site, name)
+}
+function isActiveLink(site: LinkSite, name: string): boolean {
+  return store.linkPanel?.site === site && store.linkPanel.name === name
+}
+function linkTitle(site: LinkSite, name: string): string {
+  const n = itemLinkName(name)
+  if (site === 'wiki')
+    return api.hasLinkPanel ? `Show ${n} from the PoE2 Wiki here (Ctrl+click: browser)` : `Search ${n} on the PoE2 Wiki`
+  return api.hasLinkPanel ? `Show ${n} from PoE2DB here (Ctrl+click: browser)` : `${n} on PoE2DB`
+}
+
 const lootCount = computed(() => props.resolved.rows.filter(isLoot).length)
 
 function sortBy(k: SortKey): void {
@@ -130,7 +156,7 @@ function toggleCat(label: string): void {
 </script>
 
 <template>
-  <section class="wrap" :class="{ compact: store.compact }">
+  <section class="wrap" :class="{ compact: store.compact, 'panel-open': store.linkPanel !== null }">
     <div v-if="store.error" class="banner err">{{ store.error }}</div>
     <div v-if="resolved.errors.length" class="banner" :class="bannerClass">
       <div v-for="(e, i) in resolved.errors" :key="i">{{ e.source }}: {{ e.message }}</div>
@@ -221,18 +247,24 @@ function toggleCat(label: string): void {
             <td class="links-col">
               <a
                 class="link-btn"
+                :class="{ on: isActiveLink('wiki', r.name) }"
+                :aria-current="isActiveLink('wiki', r.name) ? 'true' : undefined"
                 :href="poe2WikiSearchUrl(r.name)"
                 target="_blank"
                 rel="noopener noreferrer"
-                :title="`Search ${itemLinkName(r.name)} on the PoE2 Wiki`"
+                :title="linkTitle('wiki', r.name)"
+                @click="onLinkClick($event, 'wiki', r.name)"
                 >Wiki</a
               >
               <a
                 class="link-btn"
+                :class="{ on: isActiveLink('poe2db', r.name) }"
+                :aria-current="isActiveLink('poe2db', r.name) ? 'true' : undefined"
                 :href="poe2DbUrl(r.name)"
                 target="_blank"
                 rel="noopener noreferrer"
-                :title="`${itemLinkName(r.name)} on PoE2DB`"
+                :title="linkTitle('poe2db', r.name)"
+                @click="onLinkClick($event, 'poe2db', r.name)"
                 >PoE2DB</a
               >
             </td>
@@ -369,7 +401,8 @@ th.num {
   text-decoration: none;
   margin-left: 4px;
 }
-.link-btn:hover {
+.link-btn:hover,
+.link-btn.on {
   color: var(--gold);
   border-color: var(--gold);
   background: var(--bg-hover);
@@ -450,6 +483,14 @@ tr.dim td {
 .wrap.compact .tools {
   padding: 6px 10px;
   gap: 8px;
+}
+/* With the link panel open in compact the column is only as wide as the table: the banners and the tools row
+   add nothing to its natural width (width 0) and then fill it (min-width 100%), wrapping onto more lines. */
+.wrap.compact.panel-open .banner,
+.wrap.compact.panel-open .tools {
+  width: 0;
+  min-width: 100%;
+  box-sizing: border-box;
 }
 table.compact {
   width: auto;

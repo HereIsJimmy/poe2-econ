@@ -1,9 +1,11 @@
-import { ipcMain, shell, type App } from 'electron'
+import { ipcMain, shell, type App, type BrowserWindow, type IpcMainEvent } from 'electron'
 import { join } from 'node:path'
 import { IPC } from '@shared/ipc'
 import type {
   EnvironmentsResult,
   LeaguesResult,
+  LinkPanelRect,
+  LinkPanelState,
   OpenEnvironmentsResult,
   ResolvedEnvironment,
   ResolveRequest
@@ -13,9 +15,58 @@ import { getLeaguesResult, resolveEnvironmentData } from '@shared/resolveService
 import { userAgentFor } from '@shared/userAgent'
 import { ensureEnvironmentsFile, loadEnvironments, readEnvironmentsText, saveEnvironmentsText } from './environments'
 import { FsCacheStore } from './ninja/fsCacheStore'
+import { createLinkPanel, type LinkPanel } from './linkPanel'
+import { parseOpenRequest } from './linkPanelPolicy'
 import { SettingsStore } from './settings'
 
 const MAX_ENVIRONMENTS_TEXT = 1_000_000
+
+// One link panel per window, found by the sender of each message (windows are recreated on macOS `activate`).
+const linkPanels = new Map<number, LinkPanel>()
+
+/** Creates the link panel of `win` and routes that window's panel messages to it. */
+export function attachLinkPanel(win: BrowserWindow): LinkPanel {
+  const panel = createLinkPanel(win)
+  const id = win.webContents.id
+  linkPanels.set(id, panel)
+  win.on('closed', () => linkPanels.delete(id))
+  return panel
+}
+
+/** The panel of the window that sent `event`, only when it came from that window's own top-level page. */
+function panelFor(event: IpcMainEvent): LinkPanel | null {
+  const panel = linkPanels.get(event.sender.id)
+  if (!panel || event.senderFrame !== event.sender.mainFrame) return null
+  return panel
+}
+
+function isFiniteRect(raw: unknown): raw is LinkPanelRect {
+  if (!raw || typeof raw !== 'object') return false
+  const r = raw as Record<string, unknown>
+  return ['x', 'y', 'width', 'height'].every((k) => typeof r[k] === 'number' && Number.isFinite(r[k]))
+}
+
+function registerLinkPanelIpc(): void {
+  ipcMain.on(IPC.linkPanelOpen, (e, raw: unknown) => {
+    const panel = panelFor(e)
+    if (!panel) return
+    const req = parseOpenRequest(raw)
+    if (req) {
+      panel.open(req)
+    } else {
+      // Tell the renderer, which already shows the panel as loading.
+      panel.close()
+      e.sender.send(IPC.linkPanelState, { open: false } satisfies LinkPanelState)
+    }
+  })
+  ipcMain.on(IPC.linkPanelClose, (e) => panelFor(e)?.close())
+  ipcMain.on(IPC.linkPanelSetBounds, (e, raw: unknown) => {
+    if (raw !== null && !isFiniteRect(raw)) return
+    panelFor(e)?.setBounds(raw)
+  })
+  ipcMain.on(IPC.linkPanelBack, (e) => panelFor(e)?.back())
+  ipcMain.on(IPC.linkPanelOpenExternal, (e) => panelFor(e)?.openExternal())
+}
 
 export interface IpcDeps {
   app: App
@@ -62,4 +113,5 @@ export function registerIpc({ app, onRendered }: IpcDeps): void {
   })
 
   ipcMain.on(IPC.notifyRendered, () => onRendered())
+  registerLinkPanelIpc()
 }

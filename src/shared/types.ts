@@ -218,3 +218,29 @@ export interface EnvironmentsResult {
   /** Problems found while reading environments.json (invalid entries, duplicate ids, bad JSON). */
   warnings: string[]
 }
+
+// ---- Link panel (desktop only: Wiki / PoE2DB shown next to the table) ----
+
+export type LinkSite = 'wiki' | 'poe2db'
+
+export interface LinkPanelRequest {
+  site: LinkSite
+  name: string
+}
+
+/** The panel body as measured by the renderer, in CSS px relative to the window's content area. */
+export interface LinkPanelRect {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export interface LinkPanelState {
+  open: boolean
+  site?: LinkSite
+  url?: string
+  title?: string
+  loading?: boolean
+  canGoBack?: boolean
+}
