@@ -348,3 +348,41 @@ describe('whole-category built-in environments', () => {
     }
   })
 })
+
+describe('sources that share a poe.ninja type (user-made environments)', () => {
+  const key = (r: { key: string }) => r.key
+
+  it('has unique row keys, and the first source wins, when two sources read the same type', () => {
+    // fragments:Fragments (whole category) + expedition:Fragments (only the Expedition ones) both read exchange:Fragments
+    const custom: Environment = {
+      id: 'env-t',
+      name: 'T',
+      sources: [builtin('expedition').sources[4], builtin('fragments').sources[0]]
+    }
+    const res = resolveEnvironment(custom, sourceOverviews('Fragments'))
+    const keys = res.rows.map(key)
+    expect(new Set(keys).size).toBe(keys.length)
+    expect(res.rows).toHaveLength(exchangeFixture('Fragments').lines.length)
+    expect(res.errors).toEqual([])
+
+    // the same rows come out in either order, since a row is the same whichever source finds it
+    const reversed = resolveEnvironment({ ...custom, sources: [...custom.sources].reverse() }, sourceOverviews('Fragments'))
+    expect(reversed.rows.map(key).sort()).toEqual(keys.slice().sort())
+  })
+
+  it('does not repeat a failure when two sources read the same missing type', () => {
+    const custom: Environment = {
+      id: 'env-t',
+      name: 'T',
+      sources: [builtin('expedition').sources[3], builtin('abyssal').sources[1], builtin('ritual-omens').sources[0]]
+    }
+    const res = resolveEnvironment(custom, {}, { 'exchange:Ritual': 'HTTP 503' })
+    expect(res.errors).toEqual([{ source: 'exchange:Ritual', message: 'HTTP 503' }])
+
+    const ritual = resolveEnvironment(custom, sourceOverviews('Ritual'))
+    const all = new Set(ritual.rows.map(key))
+    expect(all.size).toBe(ritual.rows.length)
+    // Abyssal + Ritual Omens + Expedition omens together cover every Ritual item exactly once
+    expect(ritual.rows).toHaveLength(exchangeFixture('Ritual').lines.length)
+  })
+})

@@ -73,6 +73,7 @@ export function buildResolved(env: Environment, league: string, data: SourcesDat
 
   for (const source of env.sources) {
     const key = sourceKey(source)
+    if (key in overviews || key in failures) continue // the same type listed twice: handled once
     const d = data[key]
     if (d?.body) {
       overviews[key] = d.body

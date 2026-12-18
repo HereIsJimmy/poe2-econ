@@ -139,6 +139,44 @@ describe('desktop settings file', () => {
     expect(new SettingsStore(file).get().displayMode).toBe('compact')
   })
 
+  it('persists customEnvironments and categoryOrder across store instances', () => {
+    dir = mkdtempSync(join(tmpdir(), 'poe2econ-settings-'))
+    const file = join(dir, 'settings.json')
+    const custom = [
+      { id: 'env-mine-ab12', name: 'Mine', description: 'd', items: ['currency:Currency', 'abyssal:Abyss'] },
+      { id: 'env-other', name: 'Other', icon: 'https://assets.poe.ninja/poe2/items/stackablecurrency/preservedjawbone.webp', items: ['expedition:Runes'] }
+    ]
+    const store = new SettingsStore(file)
+    expect(store.get()).toMatchObject({ customEnvironments: [], categoryOrder: [] })
+    store.update({ customEnvironments: custom, categoryOrder: ['env-other', 'currency'] })
+
+    const reloaded = new SettingsStore(file).get()
+    expect(reloaded.customEnvironments).toEqual(custom)
+    expect(reloaded.categoryOrder).toEqual(['env-other', 'currency'])
+  })
+
+  it('rejects an invalid customEnvironments patch without touching the saved ones, and drops bad saved entries', () => {
+    dir = mkdtempSync(join(tmpdir(), 'poe2econ-settings-'))
+    const file = join(dir, 'settings.json')
+    const store = new SettingsStore(file)
+    store.update({ customEnvironments: [{ id: 'env-a', name: 'A', items: ['currency:Currency'] }] })
+    expect(() => store.update({ customEnvironments: [{ id: 'env-b', name: 'B', items: ['nope'] }] })).toThrow(/Invalid settings/)
+    expect(() => store.update({ categoryOrder: ['x', 'x'] })).toThrow(/categoryOrder/)
+    expect(new SettingsStore(file).get().customEnvironments.map((c) => c.id)).toEqual(['env-a'])
+
+    writeFileSync(
+      file,
+      JSON.stringify({
+        categoryOrder: ['a', 5, 'a', 'b'],
+        customEnvironments: [{ id: 'env-ok', name: 'Ok', items: ['currency:Currency', 'gone:Type'] }, { id: 'nope', name: 'x', items: [] }]
+      })
+    )
+    const loaded = new SettingsStore(file).get()
+    expect(loaded.categoryOrder).toEqual(['a', 'b'])
+    // an item type this build does not know is kept: it must not be lost the next time the settings are saved
+    expect(loaded.customEnvironments).toEqual([{ id: 'env-ok', name: 'Ok', items: ['currency:Currency', 'gone:Type'] }])
+  })
+
   it('keeps the valid overrides when one saved override is invalid', () => {
     dir = mkdtempSync(join(tmpdir(), 'poe2econ-settings-'))
     const file = join(dir, 'settings.json')

@@ -1,9 +1,12 @@
 import { computed, nextTick, ref, toRaw } from 'vue'
 import { defineStore } from 'pinia'
-import { DEFAULT_SETTINGS } from '@shared/settings'
+import { moveToIndex, orderCategories } from '@shared/categoryOrder'
+import { customToEnvironment, knownItemKeys, newCustomEnvironmentId } from '@shared/customEnvironments'
+import { DEFAULT_SETTINGS, MAX_CATEGORY_ORDER, MAX_ENVIRONMENT_ID_LENGTH } from '@shared/settings'
 import { applyViewToAll, hasEnvironmentView, setEnvironmentView, viewDiffersFromAll, viewSettingsFor } from '@shared/viewSettings'
 import { api } from '../api'
 import type {
+  CustomEnvironment,
   DisplayMode,
   Environment,
   EnvironmentsResult,
@@ -25,7 +28,8 @@ function messageOf(e: unknown): string {
 export const useAppStore = defineStore('app', () => {
   const leagues = ref<League[]>([])
   const settings = ref<Settings>({ ...DEFAULT_SETTINGS })
-  const environments = ref<Environment[]>([])
+  // Built-ins plus the environments.json entries (desktop): what `api.listEnvironments()` returned.
+  const baseEnvironments = ref<Environment[]>([])
   const environmentWarnings = ref<string[]>([])
   const selectedEnvId = ref<string | null>(null)
   const league = ref<string | null>(null)
@@ -45,6 +49,19 @@ export const useAppStore = defineStore('app', () => {
 
   const compact = computed(() => settings.value.displayMode === 'compact')
 
+  // Everything the sidebar shows: the categories above plus the user-made environments (a custom id that is already
+  // taken is skipped), in the order the user dragged them to.
+  const environments = computed<Environment[]>(() => {
+    const taken = new Set(baseEnvironments.value.map((e) => e.id))
+    const custom: Environment[] = []
+    for (const c of settings.value.customEnvironments) {
+      if (taken.has(c.id)) continue
+      taken.add(c.id)
+      custom.push(customToEnvironment(c))
+    }
+    return orderCategories([...baseEnvironments.value, ...custom], settings.value.categoryOrder)
+  })
+
   const selectedEnv = computed(() => environments.value.find((e) => e.id === selectedEnvId.value) ?? null)
 
   // Displayed currency and loot filter of the selected environment (the defaults overlaid with its own override).
@@ -60,10 +77,22 @@ export const useAppStore = defineStore('app', () => {
     const lg = league.value
     if (!envId || !lg) return
     const seq = ++requestSeq
+    // A custom environment is sent as its item type keys (plain strings: Electron's IPC cannot clone Vue proxies).
+    // Keys that no longer exist in this build are left out; an environment with none left is not resolved at all.
+    let items: string[] | undefined
+    if (selectedEnv.value?.custom) {
+      items = knownItemKeys(settings.value.customEnvironments.find((c) => c.id === envId)?.items ?? [])
+      if (!items.length) {
+        resolved.value = null
+        loading.value = false
+        error.value = "None of this environment's item types exist anymore; edit it to pick new ones"
+        return
+      }
+    }
     loading.value = true
     error.value = null
     try {
-      const res = await api.resolveEnvironment({ envId, league: lg, force })
+      const res = await api.resolveEnvironment({ envId, league: lg, force, ...(items ? { items } : {}) })
       if (seq !== requestSeq) return
       resolved.value = res
     } catch (e) {
@@ -80,9 +109,8 @@ export const useAppStore = defineStore('app', () => {
     error.value = null
     try {
       const [s, envRes] = await Promise.all([api.getSettings(), api.listEnvironments()])
-      const envs = envRes.environments
       settings.value = s
-      environments.value = envs
+      baseEnvironments.value = envRes.environments
       environmentWarnings.value = envRes.warnings
       const res = await api.getLeagues()
       leagues.value = res.leagues
@@ -90,7 +118,7 @@ export const useAppStore = defineStore('app', () => {
       league.value =
         s.league && res.leagues.some((l) => l.id === s.league) ? s.league : res.leagues[0].id
       // The user may already have picked an environment while this was loading.
-      selectedEnvId.value ??= envs[0]?.id ?? null
+      selectedEnvId.value ??= environments.value[0]?.id ?? null
       initialized.value = true
       await resolveSelected(false)
     } catch (e) {
@@ -153,6 +181,83 @@ export const useAppStore = defineStore('app', () => {
     return queued(() => updateSettings(applyViewToAll(toRaw(settings.value), current)))
   }
 
+  /**
+   * Moves category `id` to index `to` of the list shown (clamped), or by `to` places when `relative`. The new order is
+   * computed when the task runs, from the settings as they are then, so quick repeated moves never lose one. Ids that
+   * do not fit the settings limits (longer than 100 characters, more than 300 ids) are left out of the saved order.
+   * `moved` is false when nothing changed (the id is unknown or already there).
+   */
+  function moveCategory(
+    id: string,
+    to: number,
+    relative = false
+  ): Promise<{ error: string | null; moved: boolean; index: number; total: number }> {
+    return queued(async () => {
+      const ids = environments.value.map((e) => e.id)
+      const from = ids.indexOf(id)
+      if (from < 0) return { error: null, moved: false, index: -1, total: ids.length }
+      const target = Math.max(0, Math.min(ids.length - 1, relative ? from + to : to))
+      if (target === from) return { error: null, moved: false, index: from, total: ids.length }
+      const next = moveToIndex(ids, id, target)
+      const order = next.filter((x) => x.length <= MAX_ENVIRONMENT_ID_LENGTH).slice(0, MAX_CATEGORY_ORDER)
+      const error = await updateSettings({ categoryOrder: order })
+      return { error, moved: !error, index: error ? from : target, total: ids.length }
+    })
+  }
+
+  /** Ids of every environment the sidebar knows, shown or not (for new-id collision checks). */
+  function takenIds(): Set<string> {
+    return new Set([...environments.value.map((e) => e.id), ...settings.value.customEnvironments.map((c) => c.id)])
+  }
+
+  /** A fresh `env-...` id for a new custom environment named `name`. */
+  function newEnvironmentId(name: string): string {
+    return newCustomEnvironmentId(name, takenIds())
+  }
+
+  /**
+   * Creates the custom environment `c` or, when its id exists, replaces it (the whole list goes in one settings
+   * patch). A new one is selected; an edited one that is on screen is resolved again. Returns an error message
+   * when it was rejected, as `updateSettings` does.
+   */
+  function saveCustomEnvironment(c: CustomEnvironment): Promise<string | null> {
+    return queued(async () => {
+      const current = toRaw(settings.value).customEnvironments
+      const previous = current.find((e) => e.id === c.id)
+      const exists = previous !== undefined
+      const next = exists ? current.map((e) => (e.id === c.id ? c : e)) : [...current, c]
+      const err = await updateSettings({ customEnvironments: next })
+      if (err) return err
+      // The form must not wait for the (possibly network-bound) load of the environment.
+      if (!exists) void selectEnvironment(c.id)
+      // Only a change of its item types needs new data: a new name, description or icon does not.
+      else if (c.id === selectedEnvId.value && previous.items.join(',') !== c.items.join(',')) void resolveSelected(false)
+      return null
+    })
+  }
+
+  /**
+   * Deletes a custom environment together with its per-environment view override and its place in the category order,
+   * in ONE settings patch. When it was selected, the first category takes over.
+   */
+  function deleteCustomEnvironment(id: string): Promise<string | null> {
+    return queued(async () => {
+      const s = toRaw(settings.value)
+      const err = await updateSettings({
+        customEnvironments: s.customEnvironments.filter((e) => e.id !== id),
+        environmentViews: Object.fromEntries(Object.entries(s.environmentViews).filter(([k]) => k !== id)),
+        categoryOrder: s.categoryOrder.filter((k) => k !== id)
+      })
+      if (err) return err
+      if (selectedEnvId.value === id) {
+        selectedEnvId.value = environments.value[0]?.id ?? null
+        resolved.value = null
+        void resolveSelected(false)
+      }
+      return null
+    })
+  }
+
   /** Switches the layout (global, not per category); same return value as `updateSettings`. */
   function setDisplayMode(mode: DisplayMode): Promise<string | null> {
     return updateSettings({ displayMode: mode })
@@ -197,7 +302,7 @@ export const useAppStore = defineStore('app', () => {
   }
 
   function applyEnvironments(res: EnvironmentsResult): void {
-    environments.value = res.environments
+    baseEnvironments.value = res.environments
     environmentWarnings.value = res.warnings
     if (!environments.value.some((e) => e.id === selectedEnvId.value)) {
       selectedEnvId.value = environments.value[0]?.id ?? null
@@ -250,6 +355,10 @@ export const useAppStore = defineStore('app', () => {
     updateSettings,
     updateView,
     setDisplayMode,
+    newEnvironmentId,
+    moveCategory,
+    saveCustomEnvironment,
+    deleteCustomEnvironment,
     applyViewToAllEnvironments,
     setOverlay,
     openLink,

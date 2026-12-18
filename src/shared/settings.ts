@@ -1,3 +1,4 @@
+import { validateCustomEnvironments } from './customEnvironments'
 import type { DisplayCurrency, DisplayMode, Settings, ViewSettings } from './types'
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -9,6 +10,8 @@ export const DEFAULT_SETTINGS: Settings = {
   minVolume: 1,
   minListings: 5,
   displayMode: 'normal',
+  categoryOrder: [],
+  customEnvironments: [],
   contact: ''
 }
 
@@ -20,6 +23,34 @@ const nonNegative = (v: unknown): v is number => typeof v === 'number' && Number
 export const VIEW_KEYS = ['displayCurrency', 'lootThreshold', 'lootCurrency'] as const
 export const MAX_ENVIRONMENT_VIEWS = 200
 export const MAX_ENVIRONMENT_ID_LENGTH = 100
+export const MAX_CATEGORY_ORDER = 300
+
+/**
+ * Strict (a patch): an entry that is not a 1 to 100 character string, or a repeated id, rejects the whole list.
+ * Lenient (loading saved settings): bad entries and repeats are dropped and entries past the limit are ignored.
+ */
+function validateCategoryOrder(raw: unknown, lenient: boolean): { valid?: string[]; errors: string[] } {
+  if (!Array.isArray(raw)) return { errors: ['categoryOrder must be an array of ids'] }
+  let entries: unknown[] = raw
+  if (entries.length > MAX_CATEGORY_ORDER) {
+    if (!lenient) return { errors: [`categoryOrder can have at most ${MAX_CATEGORY_ORDER} entries`] }
+    entries = entries.slice(0, MAX_CATEGORY_ORDER)
+  }
+  const errors: string[] = []
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const id of entries) {
+    if (typeof id !== 'string' || !id || id.length > MAX_ENVIRONMENT_ID_LENGTH) {
+      errors.push(`categoryOrder entries must be 1 to ${MAX_ENVIRONMENT_ID_LENGTH} character strings`)
+    } else if (seen.has(id)) {
+      errors.push(`categoryOrder repeats "${id}"`)
+    } else {
+      seen.add(id)
+      out.push(id)
+    }
+  }
+  return errors.length && !lenient ? { errors: [...new Set(errors)] } : { valid: out, errors: [...new Set(errors)] }
+}
 
 /** Validates the view fields present in `r` (the same rules at the top level and inside an environment override). */
 function validateViewFields(r: Record<string, unknown>, label = ''): { valid: Partial<ViewSettings>; errors: string[] } {
@@ -103,6 +134,16 @@ export function validateSettingsPatch(raw: unknown, opts: ValidateOptions = {}):
     const ev = validateEnvironmentViews(r.environmentViews, opts.lenient === true)
     if (ev.valid) valid.environmentViews = ev.valid
     errors.push(...ev.errors)
+  }
+  if ('categoryOrder' in r) {
+    const co = validateCategoryOrder(r.categoryOrder, opts.lenient === true)
+    if (co.valid) valid.categoryOrder = co.valid
+    errors.push(...co.errors)
+  }
+  if ('customEnvironments' in r) {
+    const ce = validateCustomEnvironments(r.customEnvironments, opts.lenient === true)
+    if (ce.valid) valid.customEnvironments = ce.valid
+    errors.push(...ce.errors)
   }
   if ('minVolume' in r) {
     if (nonNegative(r.minVolume)) valid.minVolume = r.minVolume

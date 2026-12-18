@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { BUILTIN_ENVIRONMENTS } from '@shared/environments'
+import { BUILTIN_ENVIRONMENTS, BUILTIN_ITEM_TYPES, expandItemTypes } from '@shared/environments'
 import { MAX_RESOLVE_BODY_BYTES } from '@shared/webApi'
+import { MAX_SOURCES_PER_CALL } from '../src/worker/proxyCore'
 import type { LeaguesResult, ResolvedEnvironment } from '@shared/types'
 import {
   createApiContext,
@@ -270,6 +271,154 @@ describe('POST /api/resolve', () => {
   it('accepts a normal body, which is far below the cap', async () => {
     expect(JSON.stringify(validBody({ force: true })).length).toBeLessThan(MAX_RESOLVE_BODY_BYTES / 10)
     expect((await post(validBody({ force: true }))).status).toBe(200)
+  })
+})
+
+describe('POST /api/resolve with items (user-made environments)', () => {
+  const CUSTOM = 'env-mine-ab12'
+  const withAbyss = {
+    ...expeditionData,
+    'exchange:Abyss': { body: exchangeFixture('Abyss'), fetchedAt: FETCHED_AT }
+  }
+  const itemsBody = (items: unknown, extra: Record<string, unknown> = {}) => ({
+    league: LEAGUE,
+    envId: CUSTOM,
+    items,
+    ...extra
+  })
+  const expectRejected = async (body: unknown, status = 400) => {
+    const res = await post(body)
+    expect(res.status, JSON.stringify(body).slice(0, 80)).toBe(status)
+    expectJsonHeaders(res)
+    expect(proxy.getSources).not.toHaveBeenCalled()
+    return (await res.json()) as { error: string }
+  }
+
+  it('resolves exactly the named built-in item types, labelled with the custom id', async () => {
+    proxy.getSources.mockResolvedValue({ sources: withAbyss })
+    const res = await post(itemsBody(['abyssal:Abyss', 'abyssal:Ritual']))
+    expect(res.status).toBe(200)
+    expectJsonHeaders(res)
+    const body = (await res.json()) as ResolvedEnvironment
+    expect(body.envId).toBe(CUSTOM)
+    expect(body.errors).toEqual([])
+    // 5 Abyss items + the 2 Abyss omens: the category's own matcher travels with its key
+    expect(body.rows).toHaveLength(7)
+    expect(proxy.getSources).toHaveBeenCalledTimes(1)
+    expect(proxy.getSources).toHaveBeenCalledWith(
+      LEAGUE,
+      [
+        { kind: 'exchange', type: 'Abyss' },
+        { kind: 'exchange', type: 'Ritual' }
+      ],
+      false
+    )
+  })
+
+  it('never needs a matcher from the client: only kind/type pairs reach the Durable Object', async () => {
+    await post(itemsBody(['expedition:Runes', 'expedition:Ritual'], { force: true }))
+    expect(proxy.getSources).toHaveBeenCalledTimes(1)
+    expect(JSON.stringify(proxy.getSources.mock.calls[0])).not.toMatch(/imageRegex|nameRegex|include|exclude|names/)
+    expect(proxy.getSources.mock.lastCall![2]).toBe(true)
+  })
+
+  it('sends each distinct type once when two item types read the same poe.ninja type, and does not repeat rows', async () => {
+    const res = await post(itemsBody(['fragments:Fragments', 'expedition:Fragments', 'abyssal:Ritual', 'expedition:Ritual']))
+    expect(res.status).toBe(200)
+    expect(proxy.getSources.mock.lastCall![1]).toEqual([
+      { kind: 'exchange', type: 'Fragments' },
+      { kind: 'exchange', type: 'Ritual' }
+    ])
+    const body = (await res.json()) as ResolvedEnvironment
+    const keys = body.rows.map((r) => r.key)
+    expect(new Set(keys).size).toBe(keys.length)
+    expect(body.rows.filter((r) => r.sourceType === 'Fragments')).toHaveLength(exchangeFixture('Fragments').lines.length)
+  })
+
+  it('resolves a single known key', async () => {
+    expect((await post(itemsBody(['currency:Currency']))).status).toBe(200)
+  })
+
+  it('accepts the largest valid body (every key, the longest id and league, force) below the size cap', async () => {
+    const all = BUILTIN_ITEM_TYPES.map((t) => t.key)
+    expect(all.length).toBeLessThanOrEqual(40)
+    const league = 'L'.repeat(200)
+    proxy.getLeagues.mockResolvedValue({ ...leagues, leagues: [...leagues.leagues, { id: league, name: league }] })
+    const body = { league, envId: `env-${'a'.repeat(60)}`, force: true, items: all }
+    expect(JSON.stringify(body).length).toBeLessThan(MAX_RESOLVE_BODY_BYTES)
+    const res = await post(body)
+    expect(res.status).toBe(200)
+    expect(((await res.json()) as ResolvedEnvironment).envId).toBe(`env-${'a'.repeat(60)}`)
+    // however many keys there are, the Durable Object gets at most MAX_SOURCES_PER_CALL distinct { kind, type } pairs
+    expect(proxy.getSources.mock.lastCall![1].length).toBeLessThanOrEqual(MAX_SOURCES_PER_CALL)
+  })
+
+  it('the built-in item types name no more distinct sources than one Durable Object call accepts', () => {
+    // a custom environment with every item type sends each distinct { kind, type } once, and the proxy caps the list
+    const sources = expandItemTypes(BUILTIN_ITEM_TYPES.map((t) => t.key))!
+    const distinct = new Set(sources.map((s) => `${s.kind}:${s.type}`))
+    expect(sources.length).toBe(BUILTIN_ITEM_TYPES.length)
+    expect(distinct.size).toBeLessThanOrEqual(MAX_SOURCES_PER_CALL)
+  })
+
+  it('rejects an unknown item type key', async () => {
+    expect((await expectRejected(itemsBody(['currency:Currency', 'nope:Nope']))).error).toMatch(/unknown item type/)
+    await expectRejected(itemsBody(['Currency']))
+    await expectRejected(itemsBody(['__proto__']))
+    await expectRejected(itemsBody([5]))
+    await expectRejected(itemsBody([null]))
+  })
+
+  it('answers 400, not 500, for items that are not strings (an object with a broken toString)', async () => {
+    for (const bad of [{ toString: 1 }, { toString: null }, {}, [], [[]], { a: { toString: 1 } }]) {
+      const body = JSON.stringify({ league: LEAGUE, envId: CUSTOM, items: [bad] })
+      const res = await post(body)
+      expect(res.status, body).toBe(400)
+      expect(((await res.json()) as { error: string }).error).toMatch(/unknown item type "object"/)
+    }
+    expect(proxy.getSources).not.toHaveBeenCalled()
+  })
+
+  it('names a long unknown key only by its first 80 characters', async () => {
+    const res = await post(itemsBody(['x'.repeat(5000)]))
+    expect(res.status).toBe(413) // over the body cap before it is even parsed
+    const long = await expectRejected(itemsBody(['x'.repeat(1000)]))
+    expect(long.error.length).toBeLessThan(200)
+  })
+
+  it('rejects more than 40 keys with the limit error (not the unknown-key one), none, duplicates and a non-array', async () => {
+    expect((await expectRejected(itemsBody(Array.from({ length: 41 }, (_, i) => `currency:Currency${i}`)))).error).toMatch(/1 to 40 entries/)
+    expect((await expectRejected(itemsBody(Array(41).fill('currency:Currency')))).error).toMatch(/1 to 40 entries/)
+    expect((await expectRejected(itemsBody([]))).error).toMatch(/1 to 40 entries/)
+    expect((await expectRejected(itemsBody(['currency:Currency', 'currency:Currency']))).error).toMatch(/duplicate/)
+    for (const items of ['currency:Currency', { 0: 'currency:Currency' }, 5, null, true]) await expectRejected(itemsBody(items))
+  })
+
+  it('rejects an envId that is not a custom id when items are given', async () => {
+    for (const envId of ['expedition', 'env-', 'ENV-x', 'env-A', 'env-a b', `env-${'a'.repeat(61)}`, '']) {
+      expect((await expectRejected(itemsBody(['currency:Currency'], { envId }))).error, envId).toMatch(/envId/)
+    }
+    await expectRejected(itemsBody(['currency:Currency'], { envId: 5 }))
+    await expectRejected({ league: LEAGUE, items: ['currency:Currency'] })
+  })
+
+  it('still rejects any other property, with or without items', async () => {
+    const withSources = await expectRejected(
+      itemsBody(['currency:Currency'], { sources: [{ kind: 'exchange', type: 'Currency', include: { nameRegex: '.' } }] })
+    )
+    expect(withSources.error).toMatch(/Unexpected properties: sources/)
+    expect((await expectRejected(itemsBody(['currency:Currency'], { environment: expedition }))).error).toMatch(/Unexpected properties/)
+    expect((await expectRejected(itemsBody(['currency:Currency'], { matchers: {} }))).error).toMatch(/matchers/)
+  })
+
+  it('checks the league before any data call, like a built-in', async () => {
+    const res = await post(itemsBody(['currency:Currency'], { league: 'Made Up' }))
+    expect(res.status).toBe(400)
+    expect(proxy.getSources).not.toHaveBeenCalled()
+  })
+
+  it('without items an unknown id is still a 404 and a custom id is not a built-in', async () => {
+    expect((await post(validBody({ envId: CUSTOM }))).status).toBe(404)
   })
 })
 

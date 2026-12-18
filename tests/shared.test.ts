@@ -89,6 +89,8 @@ describe('settings validation', () => {
       minVolume: 1,
       minListings: 5,
       displayMode: 'normal',
+      categoryOrder: [],
+      customEnvironments: [],
       contact: ''
     })
   })

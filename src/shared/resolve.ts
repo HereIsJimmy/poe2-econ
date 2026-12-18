@@ -138,6 +138,7 @@ export function resolveEnvironment(
   errorsBySourceKey: Record<string, string | undefined> = {}
 ): ResolveResult {
   const errors: SourceError[] = []
+  // Sources of one environment can overlap (the same item type from two built-in categories): rows are unique by `row.key`, the first wins.
   const byKey = new Map<string, Row>()
 
   // The core is taken from the first exchange overview, falling back to stash.
@@ -180,5 +181,13 @@ export function resolveEnvironment(
     }
   }
 
-  return { core, rows: [...byKey.values()], errors }
+  // Two sources may share a poe.ninja type (e.g. the Omens of Abyssal and of Ritual Omens): report each failure once.
+  const seenErrors = new Set<string>()
+  const distinct = errors.filter((e) => {
+    const id = `${e.source}|${e.message}`
+    if (seenErrors.has(id)) return false
+    seenErrors.add(id)
+    return true
+  })
+  return { core, rows: [...byKey.values()], errors: distinct }
 }
