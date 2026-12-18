@@ -199,6 +199,86 @@ describe('web api: network', () => {
     expect(calls).toHaveLength(0)
   })
 
+  it('sends the item type keys of a custom environment, and nothing else about it', async () => {
+    const { api, calls } = setup(() => json({ envId: 'env-mine-ab12', rows: [] }))
+    await api.resolveEnvironment({
+      envId: 'env-mine-ab12',
+      league: 'Standard',
+      force: false,
+      items: ['abyssal:Abyss', 'abyssal:Ritual']
+    })
+    const body = JSON.parse(calls[0].init?.body as string) as WebResolveBody
+    expect(body).toEqual({ league: 'Standard', envId: 'env-mine-ab12', force: false, items: ['abyssal:Abyss', 'abyssal:Ritual'] })
+    expect(JSON.stringify(body)).not.toMatch(/sources|include|exclude|Regex/)
+  })
+
+  it('accepts an id that is not a built-in one when items are given, and checks them without a request', async () => {
+    const { api, calls } = setup()
+    const base = { league: 'Standard', force: false }
+    await expect(api.resolveEnvironment({ ...base, envId: 'env-x', items: ['nope:Nope'] })).rejects.toThrow(/unknown item type/)
+    await expect(api.resolveEnvironment({ ...base, envId: 'env-x', items: [] })).rejects.toThrow(/Invalid environment/)
+    await expect(api.resolveEnvironment({ ...base, envId: 'expedition', items: ['currency:Currency'] })).rejects.toThrow(/envId/)
+    expect(calls).toHaveLength(0)
+    await api.resolveEnvironment({ ...base, envId: 'env-x', items: ['currency:Currency'] })
+    expect(calls).toHaveLength(1)
+  })
+
+  it('round-trips custom environments and the category order through storage', async () => {
+    const { api, storage } = setup()
+    const custom = [{ id: 'env-mine-ab12', name: 'Mine', items: ['currency:Currency'] }]
+    const updated = await api.updateSettings({ customEnvironments: custom, categoryOrder: ['env-mine-ab12', 'currency'] })
+    expect(updated).toMatchObject({ customEnvironments: custom, categoryOrder: ['env-mine-ab12', 'currency'] })
+    expect(await createWebApi({ storage }).getSettings()).toEqual(updated)
+    await expect(api.updateSettings({ customEnvironments: [{ id: 'bad', name: 'x', items: [] }] })).rejects.toThrow(/customEnvironments/)
+    await expect(api.updateSettings({ categoryOrder: ['a', 'a'] })).rejects.toThrow(/categoryOrder/)
+    expect((await api.getSettings()).customEnvironments).toEqual(custom)
+  })
+
+  it('merges onto what another tab saved, not onto a stale copy', async () => {
+    const storage = new FakeStorage()
+    const tabA = createWebApi({ storage })
+    const tabB = createWebApi({ storage })
+    const custom = [{ id: 'env-mine-ab12', name: 'Mine', items: ['currency:Currency'] }]
+    await tabA.updateSettings({ customEnvironments: custom, categoryOrder: ['env-mine-ab12'] })
+    // tab B was opened before and has never heard of it: its own change must not erase it
+    const merged = await tabB.updateSettings({ displayMode: 'compact' })
+    expect(merged).toMatchObject({ displayMode: 'compact', customEnvironments: custom, categoryOrder: ['env-mine-ab12'] })
+    expect(await createWebApi({ storage }).getSettings()).toEqual(merged)
+    // and back: tab A's next change keeps tab B's
+    expect(await tabA.updateSettings({ minVolume: 7 })).toMatchObject({ displayMode: 'compact', minVolume: 7, customEnvironments: custom })
+  })
+
+  it('re-reads the stored settings leniently, and keeps its own copy when storage is empty or unreadable', async () => {
+    const storage = new FakeStorage()
+    const api = createWebApi({ storage })
+    await api.updateSettings({ minVolume: 3 })
+    storage.map.set(
+      SETTINGS_KEY,
+      JSON.stringify({ minVolume: 9, categoryOrder: ['a', 5], customEnvironments: [{ id: 'env-ok', name: 'Ok', items: ['gone:Type'] }, { id: 'bad', name: '', items: [] }] })
+    )
+    const s = await api.updateSettings({ displayMode: 'compact' })
+    expect(s).toMatchObject({ minVolume: 9, categoryOrder: ['a'], displayMode: 'compact' })
+    expect(s.customEnvironments).toEqual([{ id: 'env-ok', name: 'Ok', items: ['gone:Type'] }]) // an unknown item type stays
+    storage.map.set(SETTINGS_KEY, '{not json')
+    expect(await api.updateSettings({ minVolume: 4 })).toMatchObject({ minVolume: 4, displayMode: 'compact' })
+    storage.map.delete(SETTINGS_KEY)
+    expect(await api.updateSettings({ minListings: 8 })).toMatchObject({ minVolume: 4, minListings: 8 })
+  })
+
+  it('takes over the settings another tab saved when the storage event fires', async () => {
+    const storage = new FakeStorage()
+    let listener: ((e: { key: string | null; newValue: string | null }) => void) | undefined
+    const api = createWebApi({ storage, events: { addEventListener: (_t, l) => void (listener = l) } })
+    expect(listener).toBeDefined()
+    const other = JSON.stringify({ displayMode: 'compact', categoryOrder: ['x'] })
+    listener!({ key: 'some-other-key', newValue: other })
+    expect((await api.getSettings()).displayMode).toBe('normal') // not our key
+    listener!({ key: SETTINGS_KEY, newValue: other })
+    expect(await api.getSettings()).toMatchObject({ displayMode: 'compact', categoryOrder: ['x'] })
+    listener!({ key: SETTINGS_KEY, newValue: null }) // removed in the other tab
+    expect(await api.getSettings()).toEqual(DEFAULT_SETTINGS)
+  })
+
   it('maps non-2xx responses to readable errors', async () => {
     const req = { envId: 'expedition', league: 'Standard', force: false }
     const cases: Array<[Response, RegExp]> = [

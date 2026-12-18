@@ -1,8 +1,10 @@
 
 import { capResolved } from '../shared/cap'
+import { environmentFromItems } from '../shared/customEnvironments'
 import { BUILTIN_ENVIRONMENTS } from '../shared/environments'
+import { sourceKey } from '../shared/resolve'
 import { buildResolved } from '../shared/resolveService'
-import type { LeaguesResult, SourceKind } from '../shared/types'
+import type { Environment, LeaguesResult, SourceKind } from '../shared/types'
 import { MAX_RESOLVE_BODY_BYTES } from '../shared/webApi'
 import type { GetSourcesResult } from './proxyCore'
 import { clientKey, RateLimiter } from './rateLimiter'
@@ -108,17 +110,26 @@ async function resolve(request: Request, proxy: ProxyLike, ctx: ApiContext): Pro
     return fail(400, 'Request body is not valid JSON')
   }
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return fail(400, 'Request body must be a JSON object')
-  const { league, envId, force, ...unexpected } = body as Record<string, unknown>
+  const { league, envId, force, items, ...unexpected } = body as Record<string, unknown>
 
-  // Only built-in environments exist on the web: a body carrying an environment definition is refused.
+  // Only built-in sources exist on the web: a body carrying an environment definition (matchers) is refused.
+  // `items` is a list of built-in item type keys, never a definition.
   if (Object.keys(unexpected).length)
-    return fail(400, `Unexpected properties: ${Object.keys(unexpected).slice(0, 5).join(', ')}. Send { league, envId, force? }`)
+    return fail(400, `Unexpected properties: ${Object.keys(unexpected).slice(0, 5).join(', ')}. Send { league, envId, force?, items? }`)
   if (typeof league !== 'string' || !league.trim()) return fail(400, '"league" must be a non-empty string')
   if (typeof envId !== 'string' || !envId.trim()) return fail(400, '"envId" must be a non-empty string')
   if (force !== undefined && typeof force !== 'boolean') return fail(400, '"force" must be a boolean')
 
-  const env = BUILTIN_ENVIRONMENTS.find((e) => e.id === envId)
-  if (!env) return fail(404, `Unknown category "${envId.slice(0, 100)}"`)
+  let env: Environment | undefined
+  if (items !== undefined) {
+    // A user-made environment: the server builds it from the named built-in sources, nothing else.
+    const r = environmentFromItems(envId, items)
+    if (!r.env) return fail(400, `Invalid environment: ${r.error}`)
+    env = r.env
+  } else {
+    env = BUILTIN_ENVIRONMENTS.find((e) => e.id === envId)
+    if (!env) return fail(404, `Unknown category "${envId.slice(0, 100)}"`)
+  }
 
   // A league that poe.ninja does not list never costs a Durable Object request: check it against the league list
   // cached in this isolate (one `getLeagues` call when that cache is cold). The Durable Object checks again.
@@ -129,7 +140,7 @@ async function resolve(request: Request, proxy: ProxyLike, ctx: ApiContext): Pro
   // in this Worker request, never inside the (single, global) Durable Object.
   const res = await proxy.getSources(
     league,
-    env.sources.map((s) => ({ kind: s.kind, type: s.type })),
+    [...new Map(env.sources.map((s) => [sourceKey(s), { kind: s.kind, type: s.type }])).values()],
     force === true
   )
   if (res.unknownLeague) return fail(400, `Unknown league "${league.slice(0, 100)}"`)

@@ -2,6 +2,7 @@ import { ipcMain, shell, type App, type BrowserWindow, type IpcMainEvent } from 
 import { join } from 'node:path'
 import { IPC } from '@shared/ipc'
 import type {
+  Environment,
   EnvironmentsResult,
   LeaguesResult,
   LinkPanelRect,
@@ -11,6 +12,7 @@ import type {
   ResolveRequest
 } from '@shared/types'
 import { NinjaClient } from '@shared/ninja/client'
+import { environmentFromItems } from '@shared/customEnvironments'
 import { getLeaguesResult, resolveEnvironmentData } from '@shared/resolveService'
 import { userAgentFor } from '@shared/userAgent'
 import { ensureEnvironmentsFile, loadEnvironments, readEnvironmentsText, saveEnvironmentsText } from './environments'
@@ -91,8 +93,16 @@ export function registerIpc({ app, onRendered }: IpcDeps): void {
   ipcMain.handle(IPC.resolveEnvironment, async (_e, req: ResolveRequest): Promise<ResolvedEnvironment> => {
     if (!req || typeof req.envId !== 'string' || typeof req.league !== 'string' || !req.league)
       throw new Error('Invalid resolve request')
-    const env = loadEnvironments(environmentsFile).environments.find((e) => e.id === req.envId)
-    if (!env) throw new Error(`Unknown category "${req.envId}"`)
+    let env: Environment | undefined
+    if (req.items !== undefined) {
+      // A user-made environment: built from built-in item type keys only.
+      const r = environmentFromItems(req.envId, req.items)
+      if (!r.env) throw new Error(`Invalid environment: ${r.error}`)
+      env = r.env
+    } else {
+      env = loadEnvironments(environmentsFile).environments.find((e) => e.id === req.envId)
+      if (!env) throw new Error(`Unknown category "${req.envId}"`)
+    }
     return resolveEnvironmentData(client, env, req.league, req.force === true)
   })
 

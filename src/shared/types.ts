@@ -106,11 +106,27 @@ export interface Settings extends ViewSettings {
   minListings: number
   /** Layout of the UI. Global: it does not change per category. */
   displayMode: DisplayMode
+  /** Ids of the sidebar entries in the order the user dragged them to; ids not listed keep the default order after these. */
+  categoryOrder: string[]
+  /** The user's own groupings of built-in item types (shown as Environments in the UI, as categories in the sidebar). */
+  customEnvironments: CustomEnvironment[]
   /** Optional contact appended to the User-Agent sent to poe.ninja. */
   contact: string
 }
 
 // ---- Environments ----
+
+/** A user-made grouping (the UI's "Environment"): a set of built-in item types, referenced by `ItemType.key`. */
+export interface CustomEnvironment {
+  /** `env-` + lowercase letters, digits and hyphens. */
+  id: string
+  name: string
+  description?: string
+  /** An icon URL that passes `isIconUrl` (https on assets.poe.ninja or web.poecdn.com). */
+  icon?: string
+  /** Keys of `BUILTIN_ITEM_TYPES` (`<built-in category id>:<poe.ninja type>`). */
+  items: string[]
+}
 
 export type SourceKind = 'exchange' | 'stash'
 
@@ -142,6 +158,8 @@ export interface Environment {
   /** Image URL shown next to the name in the sidebar (https on assets.poe.ninja or web.poecdn.com, the hosts the page's CSP allows). */
   icon?: string
   sources: EnvironmentSource[]
+  /** Set only on environments made from a user's `CustomEnvironment` (editable in the UI); never on built-ins or environments.json entries. */
+  custom?: true
 }
 
 // ---- Resolved data ----
@@ -199,6 +217,11 @@ export interface ResolveRequest {
   envId: string
   league: string
   force: boolean
+  /**
+   * A custom environment: keys of built-in item types (`BUILTIN_ITEM_TYPES`). `envId` is then only the label of the
+   * result (it must look like a custom id) and the environment is built from these keys alone.
+   */
+  items?: string[]
 }
 
 export interface LeaguesResult {

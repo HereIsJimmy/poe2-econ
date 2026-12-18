@@ -1,4 +1,4 @@
-import { findCategory } from './categories'
+import { categoryLabel, findCategory } from './categories'
 import type { Environment, EnvironmentSource, EnvironmentsResult, ItemMatcher } from './types'
 
 /** Hosts an environment icon may come from; they match `img-src` in src/renderer/index.html. */
@@ -185,6 +185,49 @@ export const BUILTIN_ENVIRONMENTS: Environment[] = [
   }
 ]
 
+/**
+ * One selectable item type of a user-made environment: a source of a built-in category (so "Omens" appears under
+ * Abyssal, Expedition and Ritual Omens, each with that category's own matchers).
+ */
+export interface ItemType {
+  /** Stable key, `${categoryId}:${source.type}`; what a `CustomEnvironment` stores and `/api/resolve` accepts. */
+  key: string
+  categoryId: string
+  categoryName: string
+  categoryIcon?: string
+  /** `categoryLabel(kind, type)`, e.g. "Runes" or "Omens". */
+  label: string
+}
+
+/** The key of a source of the built-in category `categoryId`. */
+export const itemTypeKey = (categoryId: string, source: { type: string }): string => `${categoryId}:${source.type}`
+
+/** Every source of every built-in category, in built-in order. */
+export const BUILTIN_ITEM_TYPES: ItemType[] = BUILTIN_ENVIRONMENTS.flatMap((env) =>
+  env.sources.map((s) => ({
+    key: itemTypeKey(env.id, s),
+    categoryId: env.id,
+    categoryName: env.name,
+    ...(env.icon ? { categoryIcon: env.icon } : {}),
+    label: categoryLabel(s.kind, s.type)
+  }))
+)
+
+const SOURCE_BY_ITEM_KEY = new Map<string, EnvironmentSource>(
+  BUILTIN_ENVIRONMENTS.flatMap((env) => env.sources.map((s) => [itemTypeKey(env.id, s), s] as const))
+)
+
+/** Copies of the built-in sources the keys name, in the given order; null if any key is unknown. */
+export function expandItemTypes(keys: readonly string[]): EnvironmentSource[] | null {
+  const out: EnvironmentSource[] = []
+  for (const key of keys) {
+    const source = typeof key === 'string' ? SOURCE_BY_ITEM_KEY.get(key) : undefined
+    if (!source) return null
+    out.push(structuredClone(source))
+  }
+  return out
+}
+
 /** Content written to <userData>/environments.json when it does not exist (JSON with comments). */
 export const ENVIRONMENTS_FILE_TEMPLATE = `// poe2-econ custom categories (JSON with // and /* */ comments allowed).
 // An entry with the same "id" as a built-in category overrides it.
@@ -284,7 +327,7 @@ const isObj = (v: unknown): v is Record<string, unknown> =>
 const isStringArray = (v: unknown): v is string[] =>
   Array.isArray(v) && v.every((x) => typeof x === 'string')
 
-function isIconUrl(v: unknown): v is string {
+export function isIconUrl(v: unknown): v is string {
   if (typeof v !== 'string' || v.length > 1000) return false
   try {
     const u = new URL(v)

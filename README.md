@@ -3,8 +3,11 @@
 A desktop app (Electron + Vue 3), also deployable as a web app on Cloudflare (see
 [Web version (Cloudflare)](#web-version-cloudflare)), that shows **Path of Exile 2** economy prices from [poe.ninja](https://poe.ninja)
 grouped into **environments**: game mechanics such as Expedition. The idea is to know at a glance what is worth
-looting while playing a given mechanic. The app's interface calls environments **categories**; the code, the
-`environments.json` file and the `environmentViews` setting keep the name environment.
+looting while playing a given mechanic. Naming: the app's interface calls the built-in groupings **categories**
+(in the code, `environments.json` and the `environmentViews` setting they are *environments*), and calls the groupings
+you make yourself in the sidebar form **Environments** (in the code and the settings, `customEnvironments`); both
+show up in the same sidebar list. See [Reordering categories](#reordering-categories) and
+[Your own environments](#your-own-environments).
 
 Per environment you get a sortable, filterable table with the icon, the price in your display currency
 (exalted / divine / chaos), traded volume per hour (Currency Exchange items) or listing count (stash-priced items),
@@ -25,7 +28,7 @@ Ctrl/Shift/Alt/Cmd+click or a middle click opens the system browser instead.
   is passed once and PoE2DB's consent choice is remembered, neither shares anything with the app itself.
 - It only navigates within the wiki and PoE2DB. A link to any other site opens in the system browser, and only right
   after a click or key press in the panel. Permissions (camera, location, notifications...) and downloads are denied.
-- It is hidden while Settings or the categories editor is open, and closes when the app reloads.
+- It is hidden while Settings, the categories editor or the environment form is open, and closes when the app reloads.
 
 ## Run it
 
@@ -107,6 +110,8 @@ Stored in `<userData>/settings.json` (on Windows `%APPDATA%\poe2-econ`); in the 
 | `minVolume`       | `1`          | primary currency traded per hour; exchange rows below are dimmed |
 | `minListings`     | `5`          | stash rows with fewer listings are dimmed                       |
 | `displayMode`     | `"normal"`   | `normal` or `compact`; global (not per category)                |
+| `categoryOrder`   | `[]`         | ids of the sidebar entries in the order you dragged them to; entries not listed keep the default order after these (at most 300 unique ids of at most 100 characters) |
+| `customEnvironments` | `[]`      | your own environments (see [Your own environments](#your-own-environments)); at most 50 |
 | `contact`         | `""`         | optional contact appended to the User-Agent (desktop only)      |
 
 The displayed currency and the loot filter (threshold and its currency) are **per environment**: changing them in the
@@ -118,8 +123,8 @@ change load unchanged and become the defaults.
 The density button (four horizontal lines) next to the Refresh and Settings icon buttons in the top bar toggles between
 two display modes (`displayMode`, global: it does not change per category). **Normal** is the full layout. **Compact**
 is a denser one: the sidebar shrinks to a column of category icons (the name and description are in the tooltip; a
-category without an icon shows its first two letters); the League field, the sidebar footer (Edit categories / Reload)
-and the item type label under each name are hidden; **Set to All categories** reads `All`; "updated ..." becomes a
+category without an icon shows its first two letters); the League field, the sidebar footer's
+Edit categories / Reload buttons (the footer keeps an icon-only `+` **New environment** button) and the item type label under each name are hidden; **Set to All categories** reads `All`; "updated ..." becomes a
 short age followed by a clock icon (`5min.`, `1h 5min.`); and the table drops the Volume/h and Listings column and the
 `+X%` next to each 7 days chart, with every column only as wide as its content. Settings stays available in both
 modes; click the density button again to go back to Normal and reach Edit categories. Settings saved before this
@@ -135,8 +140,8 @@ one, in `<userData>/environments.json`. The sidebar button **Edit categories** o
 with the JSON text, **Save**, and the warnings shown inline) with an **Open in external editor** button, and
 **Reload** re-reads the file after an external edit. The file is created with a commented example the first time. It
 is a JSON array and may contain `//` and `/* */` comments, a BOM and trailing commas. Entries with the same `id` as a
-built-in override it; invalid entries are skipped with a warning. **Custom environments are desktop-only**: the web
-version shows only the built-in environments (no editor, no `environments.json`). The built-ins show poe.ninja's
+built-in override it; invalid entries are skipped with a warning. **The `environments.json` file and its editor are
+desktop-only**: the web version shows only the built-in categories (your own *Environments*, below, work on both). The built-ins show poe.ninja's
 category icons in the sidebar (Abyssal uses the Preserved Jawbone icon); a custom entry may set `"icon"` to an https
 image URL on `assets.poe.ninja` or `web.poecdn.com` (the hosts the app's Content-Security-Policy allows).
 
@@ -191,6 +196,49 @@ Known `type` values (`src/shared/categories.ts`):
 
 If one source fails to load, the others still render and the failure is listed in the error indicator.
 
+## Reordering categories
+
+Every entry of the sidebar (built-in categories, `environments.json` ones and your own environments), in Normal and
+Compact mode, can be moved: **drag** it to a new place (press, move more than a few pixels, release; a gold line shows where it will land and the list scrolls near its
+edges; Escape cancels), or focus it and press
+**Alt+ArrowUp** / **Alt+ArrowDown** to move it one place (focus stays on it). The whole new order is saved as the global
+`categoryOrder` setting, a list of ids. Entries whose id is not in the list (new ones) keep their default order after
+the ordered ones, and ids in the list that no longer exist are ignored. A rejected save leaves the list as it was. The
+first entry of the displayed order is the one selected at start.
+
+## Your own environments
+
+The sidebar's **New environment** button (a `+` in Compact mode, on desktop and on the web) opens a form that groups
+**item types** of the existing categories into an environment of your own, without writing JSON:
+
+- **Name** (required, at most 60 characters) and **Description** (optional, at most 200).
+- **Item types**: every built-in category's sources, grouped by category with its icon, as checkboxes (for example
+  *Runes* and *Omens* under Expedition; *Omens* under Abyssal is only the Abyss omens, under Ritual Omens only the Ritual
+  ones, exactly as in that category), a filter box and a selected count. Pick at least one. Item types come from the
+  existing categories only: you cannot write matchers or pick individual items here (use `environments.json` on desktop
+  for that). When two selected item types read the same poe.ninja category, an item is listed once.
+- **Icon**: the 12 category icons, then the icons of the items in the selected item types (loaded through the normal
+  data path, so it needs the league prices; they load a moment after you pick types). Until you click one, the icon of
+  the first selected item type's category is used. Only `https` images on `assets.poe.ninja` and `web.poecdn.com` are
+  accepted.
+- **Save**, **Cancel** (or Escape) and, when editing, **Delete** (asks "Delete this environment? This cannot be
+  undone."). Deleting also removes the environment's per-category view override and its place in `categoryOrder`.
+
+An environment of yours looks like a category in the sidebar and has a small pencil (**Edit environment**) at the
+top-right of its entry (on its icon in Compact mode), shown on hover or focus. It is stored in the `customEnvironments`
+setting: in `<userData>/settings.json` on desktop and in the browser's localStorage on the web, so on the web it lives in
+that browser only. Each entry is `{ id, name, description?, icon?, items }` where `id` is `env-` plus lowercase letters,
+digits and hyphens, and `items` are item type keys of the form `<built-in category id>:<poe.ninja type>` (for example
+`abyssal:Ritual`; the list is `BUILTIN_ITEM_TYPES` in `src/shared/environments.ts`). Saved entries that are invalid are
+dropped one by one when settings load (keys of the wrong shape are dropped, an entry left with none goes; an over-long
+name or description is truncated), and an invalid icon is dropped from its entry. Item keys of the right shape are kept
+even when this build no longer has that item type (a renamed or removed one), so an update never deletes your
+environment: such keys are ignored when loading data, the form lists them as "N item types no longer available" with a
+**Remove** link, and an environment with none left shows an error asking you to pick new ones.
+
+On the web the server only ever accepts built-in item type keys: your environment is sent as `items` (see
+`POST /api/resolve` below) and the Worker builds it from the built-in sources, so no matcher from the browser can reach it.
+
 ## Tooling
 
 `.claude/skills/poe-item-sources/` is a Claude Code project skill (dev tooling, never used by the app at runtime). It
@@ -203,9 +251,9 @@ data is discovered through the built-in browser).
 
 ## Web version (Cloudflare)
 
-The same Vue renderer also runs as a web app on Cloudflare's free plan. The web version shows **only the built-in
-environments**: custom environments (the in-app editor and `environments.json`) are desktop-only. Settings are kept
-in the browser's localStorage.
+The same Vue renderer also runs as a web app on Cloudflare's free plan. The web version shows the built-in
+categories and the environments you make in the form (stored in the browser's localStorage with the other settings);
+`environments.json` and its editor are desktop-only.
 
 ```
 browser ── static assets (dist-web, free) ───────────────┐
@@ -218,9 +266,14 @@ browser ── static assets (dist-web, free) ───────────�
 - **Static assets**: `npm run build:web` builds the renderer into `dist-web/`; the Worker serves it as a SPA and only
   runs first for `/api/*` (static asset requests are free).
 - **Worker** (`src/worker/index.ts`, routing in `src/worker/api.ts`): `GET /api/leagues` and
-  `POST /api/resolve` with `{ league, envId, force? }` (body at most 2 KB). `envId` must be the id of a built-in
-  environment (`src/shared/environments.ts`): an unknown id is a 404 and a body carrying an environment definition is a
-  400, both before any Durable Object call. The `league` must be one poe.ninja lists (checked against the Worker's
+  `POST /api/resolve` with `{ league, envId, force?, items? }` (body at most 2 KB; the 18 built-in item type keys together
+  with the longest id and a long league name are well below it). Without `items`, `envId` must be the id of a built-in
+  environment (`src/shared/environments.ts`): an unknown id is a 404. With `items` (a user-made environment), `items` is
+  1 to 40 unique item type keys of `BUILTIN_ITEM_TYPES` and `envId` is only the label of the result, so it must look
+  like a custom id (`env-...`); an unknown or repeated key, a non-array, more than 40 keys or a bad id is a 400. The
+  environment is built server-side from the built-in sources of those keys, exactly as a built-in category would
+  resolve them. Any other property in the body (such as an environment definition or matchers) is a 400. All of this is
+  checked before any Durable Object call. The `league` must be one poe.ninja lists (checked against the Worker's
   league cache). Cross-origin requests are rejected, and answers are JSON with `cache-control: no-store`. A resolve
   makes **exactly one** Durable Object data call (`getSources`); the leagues list is cached in the Worker for 5
   minutes, so most `/api/leagues` calls do not reach the Durable Object at all.
