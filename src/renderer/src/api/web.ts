@@ -151,6 +151,16 @@ export function createWebApi(deps: WebApiDeps = {}): Api {
 
     notifyRendered() {
       /* only used by the Electron smoke-screenshot mode */
-    }
+    },
+
+    // The link panel is a desktop feature: on the web, Wiki / PoE2DB stay plain links that open a new tab.
+    hasLinkPanel: false,
+    openLinkPanel() {},
+    closeLinkPanel() {},
+    setLinkPanelBounds() {},
+    linkPanelBack() {},
+    linkPanelOpenExternal() {},
+    onLinkPanelState: () => () => {},
+    onLinkPanelSmokeOpen: () => () => {}
   }
 }

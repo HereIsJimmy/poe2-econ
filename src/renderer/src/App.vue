@@ -4,6 +4,7 @@ import { useAppStore } from './stores/app'
 import TopBar from './components/TopBar.vue'
 import SideBar from './components/SideBar.vue'
 import ItemTable from './components/ItemTable.vue'
+import LinkPanel from './components/LinkPanel.vue'
 
 const store = useAppStore()
 onMounted(() => store.init())
@@ -14,16 +15,19 @@ onMounted(() => store.init())
     <TopBar class="topbar" />
     <SideBar class="sidebar" />
     <main class="main">
-      <div v-if="store.error && !store.resolved" class="state error">
-        <h2>Could not load data</h2>
-        <p>{{ store.error }}</p>
-        <button @click="store.refresh(false)">Retry</button>
+      <div class="content" :class="{ 'panel-open': store.linkPanel !== null }">
+        <div v-if="store.error && !store.resolved" class="state error">
+          <h2>Could not load data</h2>
+          <p>{{ store.error }}</p>
+          <button @click="store.refresh(false)">Retry</button>
+        </div>
+        <div v-else-if="!store.resolved" class="state">
+          <div class="spinner" />
+          <p>{{ store.initialized ? 'Loading prices...' : 'Starting...' }}</p>
+        </div>
+        <ItemTable v-else :resolved="store.resolved" />
       </div>
-      <div v-else-if="!store.resolved" class="state">
-        <div class="spinner" />
-        <p>{{ store.initialized ? 'Loading prices...' : 'Starting...' }}</p>
-      </div>
-      <ItemTable v-else :resolved="store.resolved" />
+      <LinkPanel v-if="store.linkPanel" />
     </main>
   </div>
 </template>
@@ -52,7 +56,19 @@ onMounted(() => store.init())
   min-width: 0;
   min-height: 0;
   display: flex;
+  flex-direction: row;
+}
+.content {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
   flex-direction: column;
+}
+/* Compact + link panel: the table column keeps its natural width (it can still shrink, then the table scrolls)
+   and the panel takes the free space to its right. Normal mode keeps the column flexible and the panel a fixed share. */
+.shell.compact .content.panel-open {
+  flex: 0 1 auto;
 }
 .state {
   margin: auto;

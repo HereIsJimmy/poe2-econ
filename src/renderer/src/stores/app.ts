@@ -3,7 +3,18 @@ import { defineStore } from 'pinia'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { applyViewToAll, hasEnvironmentView, setEnvironmentView, viewDiffersFromAll, viewSettingsFor } from '@shared/viewSettings'
 import { api } from '../api'
-import type { DisplayMode, Environment, EnvironmentsResult, League, ResolvedEnvironment, Settings, ViewSettings } from '@shared/types'
+import type {
+  DisplayMode,
+  Environment,
+  EnvironmentsResult,
+  League,
+  LinkPanelRequest,
+  LinkPanelState,
+  LinkSite,
+  ResolvedEnvironment,
+  Settings,
+  ViewSettings
+} from '@shared/types'
 
 /** Electron wraps errors thrown in IPC handlers; show only the original message. */
 function messageOf(e: unknown): string {
@@ -24,6 +35,13 @@ export const useAppStore = defineStore('app', () => {
   const initialized = ref(false)
   const platform = api.platform
   let requestSeq = 0
+
+  // Desktop link panel (Wiki / PoE2DB shown next to the table). `linkState` is what the main process reports.
+  const linkPanel = ref<LinkPanelRequest | null>(null)
+  const linkState = ref<LinkPanelState | null>(null)
+  // Dialogs that cover the app (settings, the categories editor): the native panel view would draw over them.
+  const overlays = ref(new Set<string>())
+  const overlayOpen = computed(() => overlays.value.size > 0)
 
   const compact = computed(() => settings.value.displayMode === 'compact')
 
@@ -140,6 +158,39 @@ export const useAppStore = defineStore('app', () => {
     return updateSettings({ displayMode: mode })
   }
 
+  function setOverlay(key: string, open: boolean): void {
+    const next = new Set(overlays.value)
+    if (open) next.add(key)
+    else next.delete(key)
+    overlays.value = next
+  }
+
+  /** Shows the item's page in the panel; false (nothing done) where the panel does not exist, i.e. on the web. */
+  function openLink(site: LinkSite, name: string): boolean {
+    if (!api.hasLinkPanel) return false
+    linkPanel.value = { site, name }
+    linkState.value = null
+    api.openLinkPanel({ site, name })
+    return true
+  }
+
+  function closeLink(): void {
+    api.closeLinkPanel()
+    linkPanel.value = null
+    linkState.value = null
+  }
+
+  // The panel state comes from the main process (page title, loading, Back, closed by Escape or an app reload).
+  api.onLinkPanelState((state) => {
+    if (!state.open) {
+      linkPanel.value = null
+      linkState.value = null
+    } else if (linkPanel.value) {
+      linkState.value = state
+    }
+  })
+  api.onLinkPanelSmokeOpen((req) => void openLink(req.site, req.name))
+
   async function openEnvironmentsFile(): Promise<void> {
     const res = await api.openEnvironmentsFile()
     if (res.error) error.value = `Could not open ${res.path}: ${res.error}`
@@ -189,6 +240,10 @@ export const useAppStore = defineStore('app', () => {
     loading,
     error,
     initialized,
+    linkPanel,
+    linkState,
+    overlays,
+    overlayOpen,
     init,
     selectEnvironment,
     refresh,
@@ -196,6 +251,9 @@ export const useAppStore = defineStore('app', () => {
     updateView,
     setDisplayMode,
     applyViewToAllEnvironments,
+    setOverlay,
+    openLink,
+    closeLink,
     openEnvironmentsFile,
     reloadEnvironments,
     readEnvironmentsText,

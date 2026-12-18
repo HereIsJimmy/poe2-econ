@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import { useAppStore } from '../stores/app'
 
 const emit = defineEmits<{ close: [] }>()
@@ -12,6 +12,10 @@ const error = ref<string | null>(null)
 const warnings = ref<string[]>([])
 const saved = ref(false)
 const area = ref<HTMLTextAreaElement | null>(null)
+
+// The link panel (a native view) must not draw over this dialog.
+onMounted(() => store.setOverlay('editor', true))
+onUnmounted(() => store.setOverlay('editor', false))
 
 onMounted(async () => {
   try {
