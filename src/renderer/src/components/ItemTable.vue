@@ -5,6 +5,7 @@ import { itemLinkName, poe2DbUrl, poe2WikiSearchUrl } from '@shared/links'
 import type { LinkSite, ResolvedEnvironment, Row } from '@shared/types'
 import { api } from '../api'
 import { useAppStore } from '../stores/app'
+import { iconSrc } from '../utils/iconSrc'
 import Sparkline from './Sparkline.vue'
 
 const props = defineProps<{ resolved: ResolvedEnvironment }>()
@@ -41,6 +42,15 @@ watch(categories, (cats) => {
   const kept = [...activeCats.value].filter((c) => present.has(c))
   if (kept.length !== activeCats.value.size) activeCats.value = new Set(kept)
 })
+
+// Icons that failed to load (new poe.ninja items are missing from the mirror until it is refreshed): the image is
+// hidden, but keeps its size so the layout does not shift.
+const failedIcons = ref(new Set<string>())
+const iconFailed = (url: string | undefined): boolean => failedIcons.value.has(iconSrc(url) ?? '')
+function onIconError(url: string | undefined): void {
+  const src = iconSrc(url)
+  if (src) failedIcons.value.add(src)
+}
 
 function currencyIcon(id: string): string | undefined {
   return core.value?.items.find((i) => i.id === id)?.image
@@ -202,7 +212,17 @@ function toggleCat(label: string): void {
             :class="{ loot: isLoot(r), dim: lowConfidence(r) !== null }"
             :title="lowConfidence(r) ?? undefined"
           >
-            <td class="icon-col"><img :src="r.icon" alt="" width="32" height="32" loading="lazy" /></td>
+            <td class="icon-col">
+              <img
+                :src="iconSrc(r.icon)"
+                :class="{ broken: iconFailed(r.icon) }"
+                alt=""
+                width="32"
+                height="32"
+                loading="lazy"
+                @error="onIconError(r.icon)"
+              />
+            </td>
             <td>
               <div class="name" :title="store.compact ? r.name : undefined">
                 {{ r.name }}
@@ -216,14 +236,32 @@ function toggleCat(label: string): void {
             <td class="num" :title="valueTitle(r)">
               <span class="val">
                 {{ displayValue(r) === null ? '-' : formatNumber(displayValue(r)!) }}
-                <img v-if="displayIcon" :src="displayIcon" alt="" class="cur" width="18" height="18" />
+                <img
+                  v-if="displayIcon"
+                  :src="iconSrc(displayIcon)"
+                  alt=""
+                  class="cur"
+                  :class="{ broken: iconFailed(displayIcon) }"
+                  width="18"
+                  height="18"
+                  @error="onIconError(displayIcon)"
+                />
               </span>
             </td>
             <td v-if="!store.compact" class="num">
               <template v-if="r.kind === 'exchange'">
                 <span v-if="r.volumePrimary !== undefined">
                   {{ formatNumber(r.volumePrimary) }}
-                  <img v-if="primaryIcon" :src="primaryIcon" alt="" class="cur" width="14" height="14" />
+                  <img
+                    v-if="primaryIcon"
+                    :src="iconSrc(primaryIcon)"
+                    alt=""
+                    class="cur"
+                    :class="{ broken: iconFailed(primaryIcon) }"
+                    width="14"
+                    height="14"
+                    @error="onIconError(primaryIcon)"
+                  />
                 </span>
                 <span v-else class="dimtext">-</span>
               </template>
@@ -459,6 +497,9 @@ tr.dim td {
 .cur {
   vertical-align: middle;
   object-fit: contain;
+}
+.broken {
+  visibility: hidden;
 }
 .dimtext {
   color: var(--text-dim);

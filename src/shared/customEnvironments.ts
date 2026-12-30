@@ -103,7 +103,7 @@ function validateEntry(raw: unknown, where: string, lenient: boolean): { env?: C
   }
   if (raw.icon !== undefined) {
     if (isIconUrl(raw.icon)) out.icon = raw.icon
-    else if (!lenient) return { error: `${where}.icon must be an https URL on assets.poe.ninja or web.poecdn.com` }
+    else if (!lenient) return { error: `${where}.icon must be an https URL on web.poecdn.com or a poe.ninja item icon` }
   }
 
   const v = validateStoredItemKeys(raw.items, lenient)

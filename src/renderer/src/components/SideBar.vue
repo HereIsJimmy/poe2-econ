@@ -2,6 +2,7 @@
 import { nextTick, onBeforeUnmount, ref } from 'vue'
 import type { CustomEnvironment, Environment } from '@shared/types'
 import { useAppStore } from '../stores/app'
+import { iconSrc } from '../utils/iconSrc'
 import EnvironmentForm from './EnvironmentForm.vue'
 import EnvironmentsEditor from './EnvironmentsEditor.vue'
 
@@ -269,7 +270,7 @@ onBeforeUnmount(endPress)
           <img
             v-if="hasIcon(env)"
             class="env-icon"
-            :src="env.icon"
+            :src="iconSrc(env.icon)"
             alt=""
             width="32"
             height="32"

@@ -3,6 +3,7 @@ import {
   BUILTIN_ENVIRONMENTS,
   ENVIRONMENTS_FILE_TEMPLATE,
   ICON_HOSTS,
+  isIconUrl,
   mergeEnvironments,
   parseUserEnvironments,
   stripJsonComments,
@@ -244,9 +245,10 @@ describe('environments', () => {
     expect(parseUserEnvironments('{ not json', (m) => warnings.push(m))).toEqual([])
     expect(warnings).toHaveLength(1)
   })
-  it('gives every built-in an https icon on an allowed host', () => {
+  it('gives every built-in an https icon on an allowed host that isIconUrl accepts', () => {
     for (const e of BUILTIN_ENVIRONMENTS) {
       expect(e.icon, e.id).toBeTruthy()
+      expect(isIconUrl(e.icon), e.id).toBe(true)
       const u = new URL(e.icon!)
       expect(u.protocol, e.id).toBe('https:')
       expect(ICON_HOSTS as readonly string[], e.id).toContain(u.hostname)
@@ -259,10 +261,19 @@ describe('environments', () => {
     const mk = (icon: unknown) => ({ id: 'a', name: 'A', icon, sources: [{ kind: 'exchange', type: 'Breach' }] })
     const url = 'https://web.poecdn.com/gen/image/x/y/z.png'
     expect(validateEnvironment(mk(url)).env?.icon).toBe(url)
-    expect(validateEnvironment(mk('https://assets.poe.ninja/poe2/items/a.webp')).error).toBeUndefined()
-    const msg = '"icon" must be an https URL on assets.poe.ninja or web.poecdn.com'
+    expect(
+      validateEnvironment(mk('https://assets.poe.ninja/poe2/items/stackablecurrency/preservedjawbone.webp')).error
+    ).toBeUndefined()
+    const msg = '"icon" must be an https URL on web.poecdn.com or a poe.ninja item icon'
     for (const bad of [
       'http://web.poecdn.com/a.png',
+      // poe.ninja URLs the icon mirror cannot serve are not displayable, so not accepted
+      'https://assets.poe.ninja/poe2/items/a.webp',
+      'https://assets.poe.ninja/poe2/items/stackablecurrency/a.png',
+      'https://assets.poe.ninja/poe2/items/stackablecurrency/a.webp?x=1',
+      'https://assets.poe.ninja/other/a.webp',
+      'http://assets.poe.ninja/poe2/items/stackablecurrency/a.webp',
+      'https://assets.poe.ninja.evil.example/poe2/items/stackablecurrency/a.webp',
       'https://example.com/a.png',
       7,
       'not a url',

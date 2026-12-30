@@ -63,7 +63,7 @@ src/main      Electron main process: window, IPC, settings, environments, disk c
 src/preload   contextBridge -> window.api (typed by src/shared/ipc.ts)
 src/renderer  Vue 3 + Pinia UI (never calls poe.ninja; it only loads item images). src/renderer/src/api picks
               window.api (Electron) or the HTTP + localStorage adapter (web)
-src/worker    Cloudflare Worker (/api/*) and the NinjaProxy Durable Object (web version)
+src/worker    Cloudflare Worker (/api/*, /icons/*) and the NinjaProxy Durable Object (web version)
 src/shared    types, category catalog, built-in environments, pure resolve logic, the poe.ninja client
               (storage-agnostic), User-Agent and resolve service (used by main, worker and renderer)
 tests         Vitest tests and API fixtures captured from the real API
@@ -94,6 +94,46 @@ Rules the app follows (please keep them when changing the code):
 
 Value conversion: a value in currency X is `primaryValue * core.rates[X]`; for the primary currency (divine) the rate
 is 1.
+
+## Item icons
+
+poe.ninja blocks cross-site requests to `assets.poe.ninja` (it is not a general-purpose CDN), so the item icons that its
+exchange data points to (`https://assets.poe.ninja/poe2/items/<folder>/<name>.webp`, plus two built-in category icons)
+cannot be hotlinked. The app mirrors them in an R2 bucket and rewrites the URLs only when rendering
+(`src/shared/icons.ts`); settings, environments and the built-ins keep poe.ninja's original URLs. Icons on
+`web.poecdn.com` (GGG) are loaded directly, as before.
+
+```sh
+node scripts/fetch-icons.mjs        # downloads the icons into r2-icons/ (gitignored); slow on purpose, resumable;
+                                    # NINJA_CONTACT (env var or .dev.vars) adds "; contact: ..." to its User-Agent
+node scripts/icons-bulk-list.mjs    # writes r2-icons/bulk.json and prints the upload command
+npx wrangler r2 bulk put poe2-econ-icons --filename r2-icons/bulk.json --remote --content-type image/webp --cache-control "public, max-age=2592000" --concurrency 4
+```
+
+Uploading needs `npx wrangler login` and an R2 bucket named `poe2-econ-icons` (`npx wrangler r2 bucket create
+poe2-econ-icons`); the object key is the icon's path (`poe2/items/stackablecurrency/currencyupgradetorare.webp`).
+
+`npm run dev:web` uses a local R2 (the Cloudflare Vite plugin keeps it under the Vite root, `src/renderer/.wrangler/state`),
+which starts empty. Seed it from the same file list with:
+
+```sh
+npx wrangler r2 bulk put poe2-econ-icons --filename r2-icons/bulk.json --local --persist-to src/renderer/.wrangler/state --content-type image/webp --cache-control "public, max-age=2592000"
+```
+
+- The Worker serves them at `GET`/`HEAD /icons/<key>` (`run_worker_first` includes `/icons/*`; the `ICONS` binding is
+  in `wrangler.jsonc`). Only keys shaped like `poe2/items/<folder>/<name>.webp` are looked up; everything else is a 404.
+  Icons are cached for 30 days, missing ones for 1 minute (so a freshly uploaded icon shows up quickly); a conditional
+  request (`If-None-Match`) is answered by R2 itself with a 304, without reading the image. If R2 is unavailable the
+  route answers 503 (not cached).
+- Hotlink guard: because the icons are poe.ninja's, other sites must not embed our copy. A request whose `Referer` is
+  neither the app's own origin nor `http://localhost:*` / `http://127.0.0.1:*` (the dev servers) gets a 403. A request
+  without a `Referer` is served: the desktop app loads from `file://`, which sends none.
+- The web version loads them from its own origin (`/icons/...`). The desktop app loads them from the deployed web app:
+  set `PRODUCTION_ORIGIN` in `src/shared/icons.ts` (it is also in the `img-src` of `src/renderer/index.html`).
+  **Deploy order:** the web app (with the `/icons` route and the uploaded icons) must be deployed (merge to `main`)
+  before a desktop build with this change is used; otherwise the desktop icons are hidden.
+- New poe.ninja items show no icon (the image hides itself) until `fetch-icons.mjs` and the upload are run again; re-runs
+  only download files that are missing.
 
 ## Settings
 
@@ -143,7 +183,8 @@ is a JSON array and may contain `//` and `/* */` comments, a BOM and trailing co
 built-in override it; invalid entries are skipped with a warning. **The `environments.json` file and its editor are
 desktop-only**: the web version shows only the built-in categories (your own *Environments*, below, work on both). The built-ins show poe.ninja's
 category icons in the sidebar (Abyssal uses the Preserved Jawbone icon); a custom entry may set `"icon"` to an https
-image URL on `assets.poe.ninja` or `web.poecdn.com` (the hosts the app's Content-Security-Policy allows).
+image URL on `web.poecdn.com` or to a poe.ninja item icon (`https://assets.poe.ninja/poe2/items/<folder>/<name>.webp`;
+shown through the icon mirror, see *Item icons*); other URLs are rejected.
 
 ```ts
 interface Environment { id: string; name: string; description?: string; icon?: string; sources: EnvironmentSource[] }
