@@ -3,11 +3,9 @@ import {
   ICON_BUCKET_PREFIX,
   ICON_CDN_BASE,
   ICON_CDN_ORIGIN,
-  iconSources,
   iconSrc,
   isIconKey,
-  ninjaIconKey,
-  PRODUCTION_ORIGIN
+  ninjaIconKey
 } from '@shared/icons'
 
 const NINJA = 'https://assets.poe.ninja/poe2/items/stackablecurrency/currencyupgradetorare.webp'
@@ -48,7 +46,7 @@ describe('ninjaIconKey', () => {
 })
 
 describe('isIconKey', () => {
-  it('accepts exactly the keys the Worker serves', () => {
+  it('accepts exactly the keys the mirror holds', () => {
     expect(isIconKey(KEY)).toBe(true)
     expect(isIconKey('poe2/items/a/b.webp')).toBe(true)
     expect(isIconKey('/poe2/items/a/b.webp')).toBe(false)
@@ -59,9 +57,8 @@ describe('isIconKey', () => {
 })
 
 describe('iconSrc', () => {
-  it('maps poe.ninja icons onto the base (web: same origin, desktop: the production origin)', () => {
-    expect(iconSrc(NINJA, '/icons/')).toBe(`/icons/${KEY}`)
-    expect(iconSrc(NINJA, `${PRODUCTION_ORIGIN}/icons/`)).toBe(`${PRODUCTION_ORIGIN}/icons/${KEY}`)
+  it('maps poe.ninja icons onto the base', () => {
+    expect(iconSrc(NINJA, '/mirror/')).toBe(`/mirror/${KEY}`)
   })
 
   it('leaves everything else alone', () => {
@@ -73,11 +70,11 @@ describe('iconSrc', () => {
       'https://example.com/a.webp',
       'not a url'
     ])
-      expect(iconSrc(url, '/icons/')).toBe(url)
+      expect(iconSrc(url, ICON_CDN_BASE)).toBe(url)
   })
 
   it('passes undefined through', () => {
-    expect(iconSrc(undefined, '/icons/')).toBeUndefined()
+    expect(iconSrc(undefined, ICON_CDN_BASE)).toBeUndefined()
   })
 })
 
@@ -87,27 +84,5 @@ describe('the icon CDN', () => {
     expect(ICON_BUCKET_PREFIX).toBe('poe2-econ/icons/')
     expect(ICON_CDN_BASE).toBe('https://static.itsgmee.com/poe2-econ/icons/')
     expect(iconSrc(NINJA, ICON_CDN_BASE)).toBe(`https://static.itsgmee.com/poe2-econ/icons/${KEY}`)
-  })
-})
-
-describe('iconSources', () => {
-  const bases = [ICON_CDN_BASE, '/icons/']
-
-  it('lists the CDN first, then the Worker, for a poe.ninja icon', () => {
-    expect(iconSources(NINJA, bases)).toEqual([`${ICON_CDN_BASE}${KEY}`, `/icons/${KEY}`])
-    expect(iconSources(NINJA, [ICON_CDN_BASE, `${PRODUCTION_ORIGIN}/icons/`])).toEqual([
-      `${ICON_CDN_BASE}${KEY}`,
-      `${PRODUCTION_ORIGIN}/icons/${KEY}`
-    ])
-  })
-
-  it('leaves everything else as the single source', () => {
-    for (const url of ['https://web.poecdn.com/gen/image/abc/def.png', `${NINJA}?v=2`, 'not a url'])
-      expect(iconSources(url, bases)).toEqual([url])
-  })
-
-  it('is empty without a URL', () => {
-    expect(iconSources(undefined, bases)).toEqual([])
-    expect(iconSources('', bases)).toEqual([])
   })
 })
