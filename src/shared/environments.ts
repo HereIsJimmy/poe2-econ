@@ -1,7 +1,12 @@
 import { categoryLabel, findCategory } from './categories'
+import { ninjaIconKey } from './icons'
 import type { Environment, EnvironmentSource, EnvironmentsResult, ItemMatcher } from './types'
 
-/** Hosts an environment icon may come from; they match `img-src` in src/renderer/index.html. */
+/**
+ * Hosts an environment icon URL may be stored with. web.poecdn.com is loaded directly (it is in `img-src` in
+ * src/renderer/index.html); assets.poe.ninja icons are never loaded from there but shown through our own mirror
+ * (see src/shared/icons.ts), so only those that the mirror can serve are accepted (`isIconUrl`).
+ */
 export const ICON_HOSTS = ['assets.poe.ninja', 'web.poecdn.com'] as const
 
 export const BUILTIN_ENVIRONMENTS: Environment[] = [
@@ -233,7 +238,7 @@ export const ENVIRONMENTS_FILE_TEMPLATE = `// poe2-econ custom categories (JSON 
 // An entry with the same "id" as a built-in category overrides it.
 // Remove the leading "//" of the example below to enable it, then restart or refresh the app.
 //
-// "icon" is optional: an https image URL on assets.poe.ninja or web.poecdn.com.
+// "icon" is optional: an https image URL on web.poecdn.com, or a poe.ninja item icon (https://assets.poe.ninja/poe2/items/...).
 //
 // Each source is one poe.ninja item type ("kind": "exchange" | "stash"; "type" as in the README).
 // Without "include" every item of that type is used; "exclude" is applied after "include".
@@ -327,11 +332,13 @@ const isObj = (v: unknown): v is Record<string, unknown> =>
 const isStringArray = (v: unknown): v is string[] =>
   Array.isArray(v) && v.every((x) => typeof x === 'string')
 
+/** An icon we can display: an https URL on web.poecdn.com, or a poe.ninja item icon that the icon mirror can serve. */
 export function isIconUrl(v: unknown): v is string {
   if (typeof v !== 'string' || v.length > 1000) return false
+  if (ninjaIconKey(v) !== null) return true
   try {
     const u = new URL(v)
-    return u.protocol === 'https:' && (ICON_HOSTS as readonly string[]).includes(u.hostname)
+    return u.protocol === 'https:' && u.hostname === 'web.poecdn.com'
   } catch {
     return false
   }
@@ -369,7 +376,7 @@ export function validateEnvironment(raw: unknown): { env?: Environment; error?: 
   if (raw.description !== undefined && typeof raw.description !== 'string')
     return { error: '"description" must be a string' }
   if (raw.icon !== undefined && !isIconUrl(raw.icon))
-    return { error: '"icon" must be an https URL on assets.poe.ninja or web.poecdn.com' }
+    return { error: '"icon" must be an https URL on web.poecdn.com or a poe.ninja item icon' }
   if (!Array.isArray(raw.sources) || raw.sources.length === 0)
     return { error: '"sources" must be a non-empty array' }
   const sources: EnvironmentSource[] = []

@@ -122,7 +122,7 @@ export interface CustomEnvironment {
   id: string
   name: string
   description?: string
-  /** An icon URL that passes `isIconUrl` (https on assets.poe.ninja or web.poecdn.com). */
+  /** An icon URL that passes `isIconUrl` (an https URL on web.poecdn.com or a poe.ninja item icon). */
   icon?: string
   /** Keys of `BUILTIN_ITEM_TYPES` (`<built-in category id>:<poe.ninja type>`). */
   items: string[]
@@ -155,7 +155,7 @@ export interface Environment {
   id: string
   name: string
   description?: string
-  /** Image URL shown next to the name in the sidebar (https on assets.poe.ninja or web.poecdn.com, the hosts the page's CSP allows). */
+  /** Image URL shown next to the name in the sidebar (an https URL on web.poecdn.com, or a poe.ninja item icon that the icon mirror serves; see `isIconUrl`). */
   icon?: string
   sources: EnvironmentSource[]
   /** Set only on environments made from a user's `CustomEnvironment` (editable in the UI); never on built-ins or environments.json entries. */

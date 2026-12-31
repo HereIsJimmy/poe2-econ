@@ -19,6 +19,7 @@ import {
 import { BUILTIN_ENVIRONMENTS, BUILTIN_ITEM_TYPES, isIconUrl, type ItemType } from '@shared/environments'
 import type { CustomEnvironment } from '@shared/types'
 import { useAppStore } from '../stores/app'
+import { useIconSources } from '../utils/iconSrc'
 import type { IconChoice } from '../utils/itemIcons'
 
 const props = defineProps<{ env?: CustomEnvironment }>()
@@ -202,7 +203,29 @@ const currentExtra = computed<IconChoice | null>(() => {
   return { url, name: 'Current icon' }
 })
 
-const tabbableIcon = computed(() => effectiveIcon.value ?? categoryIcons[0]?.url ?? null)
+// Icons whose image failed to load from every source (for example an item missing from the icon mirror) are left out of
+// the grid, except the current one: that stays, as an empty placeholder tile, so the selection is still visible and can
+// be kept.
+const { src: iconSrc, failed: iconFailed, onError: onIconError } = useIconSources()
+const offeredIcons = computed(() => [
+  ...(currentExtra.value ? [currentExtra.value] : []),
+  ...categoryIcons,
+  ...itemIcons.value
+])
+const gridIcons = computed(() =>
+  offeredIcons.value.filter((c) => !iconFailed(c.url) || c.url === effectiveIcon.value)
+)
+/** More than half of the offered icons failed to load (for example when offline). */
+const manyIconsFailed = computed(() => {
+  const offered = offeredIcons.value
+  return offered.length > 0 && offered.filter((c) => iconFailed(c.url)).length * 2 > offered.length
+})
+
+// The roving tab stop: the selected icon, or the first one when the selected icon is not in the grid.
+const tabbableIcon = computed(() => {
+  const url = effectiveIcon.value
+  return url && gridIcons.value.some((c) => c.url === url) ? url : (gridIcons.value[0]?.url ?? null)
+})
 
 /** Radio-group keys: the arrows move the selection (and focus) to the neighbouring icon. */
 function onIconKey(e: KeyboardEvent): void {
@@ -340,7 +363,7 @@ function onKeydown(e: KeyboardEvent): void {
           <div class="type-list">
             <div v-for="g in groups" :key="g.id" class="group" role="group" :aria-label="g.name">
               <div class="group-head">
-                <img v-if="g.icon" :src="g.icon" alt="" width="20" height="20" />
+                <img referrerpolicy="no-referrer" v-if="g.icon" :src="iconSrc(g.icon)" alt="" width="20" height="20" @error="onIconError(g.icon)" />
                 <span>{{ g.name }}</span>
               </div>
               <label v-for="t in g.types" :key="t.key" class="check" :title="`${t.label} (${t.categoryName})`">
@@ -360,21 +383,23 @@ function onKeydown(e: KeyboardEvent): void {
           <div class="label" id="env-form-icon-label">Icon</div>
           <div ref="iconGroup" class="icon-grid" role="radiogroup" aria-labelledby="env-form-icon-label" @keydown="onIconKey">
             <button
-              v-for="c in [...(currentExtra ? [currentExtra] : []), ...categoryIcons, ...itemIcons]"
+              v-for="c in gridIcons"
               :key="c.url"
               type="button"
               class="icon-btn"
               :class="{ on: effectiveIcon === c.url }"
               role="radio"
               :aria-checked="effectiveIcon === c.url"
-              :aria-label="c.name"
+              :aria-label="iconFailed(c.url) ? `${c.name} (image unavailable)` : c.name"
               :title="c.name"
               :tabindex="tabbableIcon === c.url ? 0 : -1"
               @click="pickedIcon = c.url"
             >
-              <img :src="c.url" alt="" width="32" height="32" loading="lazy" />
+              <span v-if="iconFailed(c.url)" class="icon-missing" aria-hidden="true"></span>
+              <img referrerpolicy="no-referrer" v-else :src="iconSrc(c.url)" alt="" width="32" height="32" loading="lazy" @error="onIconError(c.url)" />
             </button>
           </div>
+          <p v-if="manyIconsFailed" class="note">Some icons could not be loaded.</p>
           <p v-if="iconsLoading" class="note" role="status">Loading icons...</p>
           <p v-else-if="iconsError" class="note err" role="alert">{{ iconsError }}</p>
         </div>
@@ -554,6 +579,13 @@ legend,
   width: 32px;
   height: 32px;
   object-fit: contain;
+}
+.icon-missing {
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  border: 1px dashed var(--text-dim);
+  border-radius: var(--radius);
 }
 .icon-btn.on {
   background: var(--gold-bg);

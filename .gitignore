@@ -6,6 +6,8 @@ logs
 dist-web
 .wrangler
 .dev.vars
+# icons downloaded by scripts/fetch-icons.mjs, uploaded to R2 (not committed)
+r2-icons/
 
 # Claude Code: personal settings and local tooling (project skills in .claude/skills/ are shared)
 .claude/settings.local.json

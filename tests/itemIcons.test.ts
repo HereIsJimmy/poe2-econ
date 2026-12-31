@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createItemIconLoader, iconsOfRows, type IconChoice } from '../src/renderer/src/utils/itemIcons'
 
-const ICON = (n: string) => `https://assets.poe.ninja/poe2/items/${n}.webp`
+const ICON = (n: string) => `https://assets.poe.ninja/poe2/items/stackablecurrency/${n}.webp`
 
 /** A resolver whose requests finish only when the test says so. */
 function controlled() {

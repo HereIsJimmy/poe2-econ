@@ -1,15 +1,13 @@
-import { handleApi } from './api'
+import { routeRequest } from './router'
 
 export { NinjaProxy } from './ninjaProxy'
 
 export default {
   async fetch(request, env): Promise<Response> {
-    const { pathname } = new URL(request.url)
-    if (pathname === '/api' || pathname.startsWith('/api/')) {
-      const proxy = env.NINJA_PROXY.get(env.NINJA_PROXY.idFromName('global'))
-      return handleApi(request, proxy)
-    }
-    // Normally unreachable (run_worker_first only routes /api/*), but keeps the Worker correct on its own.
-    return env.ASSETS.fetch(request)
+    return routeRequest(request, {
+      proxy: () => env.NINJA_PROXY.get(env.NINJA_PROXY.idFromName('global')),
+      icons: env.ICONS,
+      assets: env.ASSETS
+    })
   }
 } satisfies ExportedHandler<Env>
