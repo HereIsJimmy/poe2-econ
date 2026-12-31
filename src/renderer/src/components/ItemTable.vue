@@ -209,6 +209,7 @@ function toggleCat(label: string): void {
           >
             <td class="icon-col">
               <img
+                referrerpolicy="no-referrer"
                 :src="iconSrc(r.icon)"
                 :class="{ broken: iconFailed(r.icon) }"
                 alt=""
@@ -232,6 +233,7 @@ function toggleCat(label: string): void {
               <span class="val">
                 {{ displayValue(r) === null ? '-' : formatNumber(displayValue(r)!) }}
                 <img
+                  referrerpolicy="no-referrer"
                   v-if="displayIcon"
                   :src="iconSrc(displayIcon)"
                   alt=""
@@ -248,6 +250,7 @@ function toggleCat(label: string): void {
                 <span v-if="r.volumePrimary !== undefined">
                   {{ formatNumber(r.volumePrimary) }}
                   <img
+                    referrerpolicy="no-referrer"
                     v-if="primaryIcon"
                     :src="iconSrc(primaryIcon)"
                     alt=""

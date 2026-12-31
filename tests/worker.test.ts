@@ -143,12 +143,7 @@ describe('handleIcons', () => {
 
     it.each([
       `${ORIGIN}/`,
-      `${ORIGIN}/some/page?x=1`,
-      'http://localhost:5173/',
-      'http://localhost/',
-      'http://localhost:8787/index.html',
-      'http://127.0.0.1:5173/',
-      'http://127.0.0.1/'
+      `${ORIGIN}/some/page?x=1`
     ])('serves a request whose Referer is %s', async (referer) => {
       const { bucket } = fakeBucket()
       const res = await handleIcons(withReferer(referer), bucket)
@@ -166,7 +161,11 @@ describe('handleIcons', () => {
       'https://evil.example/page',
       'http://app.test/', // same host, other scheme: not our origin
       'https://app.test:8443/',
-      'https://localhost:5173/', // only plain-http dev servers
+      // the app sends no Referer for icons, so someone else's localhost page is refused
+      'http://localhost:5173/',
+      'http://localhost/',
+      'http://127.0.0.1:5173/',
+      'https://localhost:5173/',
       'http://localhost.evil.example/',
       'http://evil.example/http://localhost:5173/',
       'http://[::1]:5173/',

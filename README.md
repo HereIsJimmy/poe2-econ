@@ -135,22 +135,25 @@ npx wrangler r2 bulk put static --filename r2-icons/bulk.json --local --persist-
   keys shaped like `poe2/items/<folder>/<name>.webp` are looked up; everything else is a 404. Icons are cached for 30
   days, missing ones for 1 minute (so a freshly uploaded icon shows up quickly); a conditional request
   (`If-None-Match`) is answered by R2 itself with a 304, without reading the image. If R2 is unavailable the route
-  answers 503 (not cached). The Worker also has its own hotlink guard: a request whose `Referer` is neither the app's own
-  origin nor `http://localhost:*` / `http://127.0.0.1:*` gets a 403; a request without a `Referer` is served.
+  answers 503 (not cached). The Worker also has its own hotlink guard: a request whose `Referer` is not the app's own
+  origin gets a 403; a request without a `Referer` is served.
+- The app loads every icon with `referrerpolicy="no-referrer"`, so its icon requests (web, desktop and the dev servers)
+  carry no `Referer` at all. That is what lets the hotlink rules refuse other people's `localhost` pages: a Referer
+  cannot tell whose localhost it is, but our own pages never send one.
 - Hotlink guard for the CDN: because the icons are poe.ninja's, other sites must not embed our copy. The custom domain
-  has no Worker, so this is a Cloudflare WAF custom rule on the `itsgmee.com` zone (Security > WAF > Custom rules,
-  action **Block**) with this expression. A request without a `Referer` is served (the desktop app loads from
-  `file://`, which sends none), and so are the app's own origins and the local dev servers:
+  has no Worker, so this is a Cloudflare WAF custom rule on the `itsgmee.com` zone (the domain's **Security > Security
+  rules > Create rule > Custom rules**, action **Block**) with this expression. A request without a `Referer` is served
+  (the app's own requests, see above), and so are pages on the app's own origins:
 
   ```
-  (http.host eq "static.itsgmee.com" and http.referer ne "" and not starts_with(http.referer, "https://poe2-econ.itsgmee.com/") and not starts_with(http.referer, "https://poe2-econ.itsgmee.workers.dev/") and not starts_with(http.referer, "https://itsgmee.com/") and not starts_with(http.referer, "https://www.itsgmee.com/") and not starts_with(http.referer, "http://localhost:") and not starts_with(http.referer, "http://localhost/") and not starts_with(http.referer, "http://127.0.0.1:") and not starts_with(http.referer, "http://127.0.0.1/"))
+  (http.host eq "static.itsgmee.com" and http.referer ne "" and not starts_with(http.referer, "https://poe2-econ.itsgmee.com/") and not starts_with(http.referer, "https://poe2-econ.itsgmee.workers.dev/") and not starts_with(http.referer, "https://itsgmee.com/") and not starts_with(http.referer, "https://www.itsgmee.com/"))
   ```
 
   `matches` (regex) needs a paid plan, and a `*.itsgmee.com` wildcard or `contains ".itsgmee.com/"` could be spoofed by
   a path such as `https://evil.example/.itsgmee.com/` (a page can send its full URL as Referer), so every other
   `itsgmee.com` subdomain that should embed the icons gets its own `not starts_with(http.referer, "https://<sub>.itsgmee.com/")`
-  line. The trailing `/` and `:` after `localhost` / `127.0.0.1` keep `http://localhost.evil.example/` out. The
-  `Referer` is only a browser-side signal: it stops other sites from embedding the icons, not scripted downloads.
+  line. The `Referer` is only a browser-side signal: it stops other sites from casually embedding the icons, not a page
+  that deliberately sends no Referer, nor scripted downloads.
 - **Deploy order:** upload the icons to `static` and connect the custom domain before the desktop build with this
   change is used (the web app and the desktop app then load from the CDN; until then the desktop falls back to the
   Worker on the deployed web app, which needs the new `ICONS` binding deployed, i.e. a merge to `main`).

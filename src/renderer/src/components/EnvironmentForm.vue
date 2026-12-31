@@ -363,7 +363,7 @@ function onKeydown(e: KeyboardEvent): void {
           <div class="type-list">
             <div v-for="g in groups" :key="g.id" class="group" role="group" :aria-label="g.name">
               <div class="group-head">
-                <img v-if="g.icon" :src="iconSrc(g.icon)" alt="" width="20" height="20" @error="onIconError(g.icon)" />
+                <img referrerpolicy="no-referrer" v-if="g.icon" :src="iconSrc(g.icon)" alt="" width="20" height="20" @error="onIconError(g.icon)" />
                 <span>{{ g.name }}</span>
               </div>
               <label v-for="t in g.types" :key="t.key" class="check" :title="`${t.label} (${t.categoryName})`">
@@ -396,7 +396,7 @@ function onKeydown(e: KeyboardEvent): void {
               @click="pickedIcon = c.url"
             >
               <span v-if="iconFailed(c.url)" class="icon-missing" aria-hidden="true"></span>
-              <img v-else :src="iconSrc(c.url)" alt="" width="32" height="32" loading="lazy" @error="onIconError(c.url)" />
+              <img referrerpolicy="no-referrer" v-else :src="iconSrc(c.url)" alt="" width="32" height="32" loading="lazy" @error="onIconError(c.url)" />
             </button>
           </div>
           <p v-if="manyIconsFailed" class="note">Some icons could not be loaded.</p>

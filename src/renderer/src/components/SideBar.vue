@@ -267,6 +267,7 @@ onBeforeUnmount(endPress)
           @keydown.alt.down="onMoveKey($event, env, 1)"
         >
           <img
+            referrerpolicy="no-referrer"
             v-if="hasIcon(env)"
             class="env-icon"
             :src="iconSrc(env.icon)"

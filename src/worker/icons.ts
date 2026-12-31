@@ -23,19 +23,16 @@ export const ICON_BAD_KEY_CACHE_CONTROL = 'public, max-age=300'
 const ICON_PREFIX = '/icons/'
 
 /**
- * Whether the `Referer` may load our copy of the icons: our own origin, or a local dev server (any port, so the Vite
- * and Electron dev servers work). A missing Referer is allowed by the caller (the desktop app loads from file://,
- * which sends none); an unparsable one is not.
+ * Whether the `Referer` may load our copy of the icons: only our own origin. A missing Referer is allowed by the caller:
+ * the app loads every icon with `referrerpolicy="no-referrer"` (and the desktop app from file:// sends none anyway), so
+ * dev servers need no exception here and someone else's localhost page is refused. An unparsable Referer is refused.
  */
 function refererAllowed(referer: string, ownOrigin: string): boolean {
-  let url: URL
   try {
-    url = new URL(referer)
+    return new URL(referer).origin === ownOrigin
   } catch {
     return false
   }
-  if (url.origin === ownOrigin) return true
-  return url.protocol === 'http:' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1')
 }
 
 /** `GET`/`HEAD /icons/<key>`: the mirrored poe.ninja item icons, served from R2 (the fallback for the CDN custom domain). */
