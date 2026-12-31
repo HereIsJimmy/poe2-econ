@@ -12,6 +12,8 @@ import { routeRequest, type RouteDeps } from '../src/worker/router'
 
 const ORIGIN = 'https://app.test'
 const KEY = 'poe2/items/stackablecurrency/currencyupgradetorare.webp'
+// the bucket is shared: our icons are stored under this prefix (the route's `<key>` is without it)
+const BUCKET_KEY = `poe2-econ/icons/${KEY}`
 const BYTES = new Uint8Array([0x52, 0x49, 0x46, 0x46, 1, 2, 3])
 const ETAG = '"abc123"'
 
@@ -27,7 +29,7 @@ function preconditionFails(onlyIf: Headers | undefined): boolean {
   return header.trim() === '*' || header.split(',').some((t) => strip(t) === ETAG)
 }
 
-function fakeBucket(objects: Record<string, { contentType?: string }> = { [KEY]: { contentType: 'image/webp' } }) {
+function fakeBucket(objects: Record<string, { contentType?: string }> = { [BUCKET_KEY]: { contentType: 'image/webp' } }) {
   const get = vi.fn(async (key: string, options?: { onlyIf?: Headers }): Promise<IconObject | null> => {
     const o = objects[key]
     if (!o) return null
@@ -50,11 +52,17 @@ function failingBucket() {
 const req = (path: string, init?: RequestInit) => new Request(`${ORIGIN}${path}`, init)
 
 describe('handleIcons', () => {
+  it('reads the object under the project prefix, not the bare key', async () => {
+    const { bucket } = fakeBucket({ [KEY]: { contentType: 'image/webp' } })
+    const res = await handleIcons(req(`/icons/${KEY}`), bucket)
+    expect(res.status).toBe(404)
+  })
+
   it('serves an icon with its headers', async () => {
     const { bucket, get } = fakeBucket()
     const res = await handleIcons(req(`/icons/${KEY}`), bucket)
     expect(res.status).toBe(200)
-    expect(get).toHaveBeenCalledWith(KEY, { onlyIf: expect.any(Headers) })
+    expect(get).toHaveBeenCalledWith(BUCKET_KEY, { onlyIf: expect.any(Headers) })
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(BYTES)
     expect(res.headers.get('content-type')).toBe('image/webp')
     expect(res.headers.get('etag')).toBe(ETAG)
@@ -65,7 +73,7 @@ describe('handleIcons', () => {
   })
 
   it('falls back to image/webp when the object has no content type', async () => {
-    const { bucket } = fakeBucket({ [KEY]: {} })
+    const { bucket } = fakeBucket({ [BUCKET_KEY]: {} })
     const res = await handleIcons(req(`/icons/${KEY}`), bucket)
     expect(res.headers.get('content-type')).toBe('image/webp')
   })
@@ -269,7 +277,7 @@ describe('routeRequest', () => {
     const spy = vi.spyOn(deps, 'proxy')
     const res = await routeRequest(req(`/icons/${KEY}`), deps)
     expect(res.status).toBe(200)
-    expect(get).toHaveBeenCalledWith(KEY, { onlyIf: expect.any(Headers) })
+    expect(get).toHaveBeenCalledWith(BUCKET_KEY, { onlyIf: expect.any(Headers) })
     expect(spy).not.toHaveBeenCalled()
     expect(assets.fetch).not.toHaveBeenCalled()
   })

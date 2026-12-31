@@ -5,7 +5,7 @@ import { itemLinkName, poe2DbUrl, poe2WikiSearchUrl } from '@shared/links'
 import type { LinkSite, ResolvedEnvironment, Row } from '@shared/types'
 import { api } from '../api'
 import { useAppStore } from '../stores/app'
-import { iconSrc } from '../utils/iconSrc'
+import { useIconSources } from '../utils/iconSrc'
 import Sparkline from './Sparkline.vue'
 
 const props = defineProps<{ resolved: ResolvedEnvironment }>()
@@ -43,14 +43,9 @@ watch(categories, (cats) => {
   if (kept.length !== activeCats.value.size) activeCats.value = new Set(kept)
 })
 
-// Icons that failed to load (new poe.ninja items are missing from the mirror until it is refreshed): the image is
-// hidden, but keeps its size so the layout does not shift.
-const failedIcons = ref(new Set<string>())
-const iconFailed = (url: string | undefined): boolean => failedIcons.value.has(iconSrc(url) ?? '')
-function onIconError(url: string | undefined): void {
-  const src = iconSrc(url)
-  if (src) failedIcons.value.add(src)
-}
+// Icons that failed to load from every source (new poe.ninja items are missing from the mirror until it is refreshed):
+// the image is hidden, but keeps its size so the layout does not shift.
+const { src: iconSrc, failed: iconFailed, onError: onIconError } = useIconSources()
 
 function currencyIcon(id: string): string | undefined {
   return core.value?.items.find((i) => i.id === id)?.image

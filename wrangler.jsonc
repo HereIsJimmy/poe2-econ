@@ -12,10 +12,15 @@
   "durable_objects": {
     "bindings": [{ "name": "NINJA_PROXY", "class_name": "NinjaProxy" }]
   },
-  // Mirrored poe.ninja item icons, served by the Worker at /icons/<key> (see README, "Item icons").
-  "r2_buckets": [{ "binding": "ICONS", "bucket_name": "poe2-econ-icons" }],
+  // Mirrored poe.ninja item icons: the Worker serves object `poe2-econ/icons/<key>` of the shared bucket `static` at
+  // /icons/<key>, as the fallback for static.itsgmee.com (see README, "Item icons").
+  "r2_buckets": [{ "binding": "ICONS", "bucket_name": "static" }],
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["NinjaProxy"] }],
   "observability": { "enabled": true },
+  // The app's own domain (a Workers custom domain: Cloudflare creates the DNS record and certificate on deploy).
+  // The workers.dev address keeps working too.
+  "routes": [{ "pattern": "poe2-econ.itsgmee.com", "custom_domain": true }],
+  "workers_dev": true,
   // Wrangler overrides dashboard variables on deploy unless keep_vars is set. Secrets are never deleted by a deploy.
   "keep_vars": true
   // NINJA_CONTACT (contact appended to the poe.ninja User-Agent) is not set here. Make it a SECRET:

@@ -99,39 +99,63 @@ is 1.
 
 poe.ninja blocks cross-site requests to `assets.poe.ninja` (it is not a general-purpose CDN), so the item icons that its
 exchange data points to (`https://assets.poe.ninja/poe2/items/<folder>/<name>.webp`, plus two built-in category icons)
-cannot be hotlinked. The app mirrors them in an R2 bucket and rewrites the URLs only when rendering
-(`src/shared/icons.ts`); settings, environments and the built-ins keep poe.ninja's original URLs. Icons on
-`web.poecdn.com` (GGG) are loaded directly, as before.
+cannot be hotlinked. The app mirrors them in R2 and rewrites the URLs only when rendering
+(`src/shared/icons.ts`, `src/renderer/src/utils/iconSrc.ts`); settings, environments and the built-ins keep poe.ninja's
+original URLs. Icons on `web.poecdn.com` (GGG) are loaded directly, as before.
+
+The icons are served from `https://static.itsgmee.com/poe2-econ/icons/<key>`: the R2 custom domain of the **shared**
+bucket `static` (also meant for other projects; ours live under the key prefix `poe2-econ/icons/`). That is edge-cached
+and involves no Worker, so it costs no Worker requests. Both the web app and the desktop app load from there. The
+Worker's `/icons/<key>` route is only a fallback: if an image from the CDN fails to load, the app tries
+`/icons/<key>` once (the web version on its own origin, the desktop app on `PRODUCTION_ORIGIN`), and hides the image
+only if that fails too.
 
 ```sh
 node scripts/fetch-icons.mjs        # downloads the icons into r2-icons/ (gitignored); slow on purpose, resumable;
                                     # NINJA_CONTACT (env var or .dev.vars) adds "; contact: ..." to its User-Agent
-node scripts/icons-bulk-list.mjs    # writes r2-icons/bulk.json and prints the upload command
-npx wrangler r2 bulk put poe2-econ-icons --filename r2-icons/bulk.json --remote --content-type image/webp --cache-control "public, max-age=2592000" --concurrency 4
+node scripts/icons-bulk-list.mjs    # writes r2-icons/bulk.json (keys prefixed with poe2-econ/icons/, see --bucket-prefix)
+                                    # and prints the upload command
+npx wrangler r2 bulk put static --filename r2-icons/bulk.json --remote --content-type image/webp --cache-control "public, max-age=2592000" --concurrency 4
 ```
 
-Uploading needs `npx wrangler login` and an R2 bucket named `poe2-econ-icons` (`npx wrangler r2 bucket create
-poe2-econ-icons`); the object key is the icon's path (`poe2/items/stackablecurrency/currencyupgradetorare.webp`).
+Uploading needs `npx wrangler login` and the R2 bucket `static` (`npx wrangler r2 bucket create static`) connected to
+the custom domain `static.itsgmee.com` (dashboard: R2 > static > Settings > Custom Domains). The object key is
+`poe2-econ/icons/` plus the icon's path (`poe2-econ/icons/poe2/items/stackablecurrency/currencyupgradetorare.webp`).
 
 `npm run dev:web` uses a local R2 (the Cloudflare Vite plugin keeps it under the Vite root, `src/renderer/.wrangler/state`),
-which starts empty. Seed it from the same file list with:
+which starts empty. Seed it from the same file list (only the Worker fallback reads it; the dev app itself loads the
+icons from the CDN) with:
 
 ```sh
-npx wrangler r2 bulk put poe2-econ-icons --filename r2-icons/bulk.json --local --persist-to src/renderer/.wrangler/state --content-type image/webp --cache-control "public, max-age=2592000"
+npx wrangler r2 bulk put static --filename r2-icons/bulk.json --local --persist-to src/renderer/.wrangler/state --content-type image/webp --cache-control "public, max-age=2592000"
 ```
 
-- The Worker serves them at `GET`/`HEAD /icons/<key>` (`run_worker_first` includes `/icons/*`; the `ICONS` binding is
-  in `wrangler.jsonc`). Only keys shaped like `poe2/items/<folder>/<name>.webp` are looked up; everything else is a 404.
-  Icons are cached for 30 days, missing ones for 1 minute (so a freshly uploaded icon shows up quickly); a conditional
-  request (`If-None-Match`) is answered by R2 itself with a 304, without reading the image. If R2 is unavailable the
-  route answers 503 (not cached).
-- Hotlink guard: because the icons are poe.ninja's, other sites must not embed our copy. A request whose `Referer` is
-  neither the app's own origin nor `http://localhost:*` / `http://127.0.0.1:*` (the dev servers) gets a 403. A request
-  without a `Referer` is served: the desktop app loads from `file://`, which sends none.
-- The web version loads them from its own origin (`/icons/...`). The desktop app loads them from the deployed web app:
-  set `PRODUCTION_ORIGIN` in `src/shared/icons.ts` (it is also in the `img-src` of `src/renderer/index.html`).
-  **Deploy order:** the web app (with the `/icons` route and the uploaded icons) must be deployed (merge to `main`)
-  before a desktop build with this change is used; otherwise the desktop icons are hidden.
+- The Worker fallback serves them at `GET`/`HEAD /icons/<key>` (`run_worker_first` includes `/icons/*`; the `ICONS`
+  binding is in `wrangler.jsonc`, pointing at the bucket `static`) by reading the object `poe2-econ/icons/<key>`. Only
+  keys shaped like `poe2/items/<folder>/<name>.webp` are looked up; everything else is a 404. Icons are cached for 30
+  days, missing ones for 1 minute (so a freshly uploaded icon shows up quickly); a conditional request
+  (`If-None-Match`) is answered by R2 itself with a 304, without reading the image. If R2 is unavailable the route
+  answers 503 (not cached). The Worker also has its own hotlink guard: a request whose `Referer` is neither the app's own
+  origin nor `http://localhost:*` / `http://127.0.0.1:*` gets a 403; a request without a `Referer` is served.
+- Hotlink guard for the CDN: because the icons are poe.ninja's, other sites must not embed our copy. The custom domain
+  has no Worker, so this is a Cloudflare WAF custom rule on the `itsgmee.com` zone (Security > WAF > Custom rules,
+  action **Block**) with this expression. A request without a `Referer` is served (the desktop app loads from
+  `file://`, which sends none), and so are the app's own origins and the local dev servers:
+
+  ```
+  (http.host eq "static.itsgmee.com" and http.referer ne "" and not starts_with(http.referer, "https://poe2-econ.itsgmee.com/") and not starts_with(http.referer, "https://poe2-econ.itsgmee.workers.dev/") and not starts_with(http.referer, "https://itsgmee.com/") and not starts_with(http.referer, "https://www.itsgmee.com/") and not starts_with(http.referer, "http://localhost:") and not starts_with(http.referer, "http://localhost/") and not starts_with(http.referer, "http://127.0.0.1:") and not starts_with(http.referer, "http://127.0.0.1/"))
+  ```
+
+  `matches` (regex) needs a paid plan, and a `*.itsgmee.com` wildcard or `contains ".itsgmee.com/"` could be spoofed by
+  a path such as `https://evil.example/.itsgmee.com/` (a page can send its full URL as Referer), so every other
+  `itsgmee.com` subdomain that should embed the icons gets its own `not starts_with(http.referer, "https://<sub>.itsgmee.com/")`
+  line. The trailing `/` and `:` after `localhost` / `127.0.0.1` keep `http://localhost.evil.example/` out. The
+  `Referer` is only a browser-side signal: it stops other sites from embedding the icons, not scripted downloads.
+- **Deploy order:** upload the icons to `static` and connect the custom domain before the desktop build with this
+  change is used (the web app and the desktop app then load from the CDN; until then the desktop falls back to the
+  Worker on the deployed web app, which needs the new `ICONS` binding deployed, i.e. a merge to `main`).
+- The CSP `img-src` of `src/renderer/index.html` lists `https://static.itsgmee.com`, `PRODUCTION_ORIGIN` and
+  `https://web.poecdn.com`.
 - New poe.ninja items show no icon (the image hides itself) until `fetch-icons.mjs` and the upload are run again; re-runs
   only download files that are missing.
 

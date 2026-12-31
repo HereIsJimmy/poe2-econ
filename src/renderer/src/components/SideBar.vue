@@ -2,7 +2,7 @@
 import { nextTick, onBeforeUnmount, ref } from 'vue'
 import type { CustomEnvironment, Environment } from '@shared/types'
 import { useAppStore } from '../stores/app'
-import { iconSrc } from '../utils/iconSrc'
+import { useIconSources } from '../utils/iconSrc'
 import EnvironmentForm from './EnvironmentForm.vue'
 import EnvironmentsEditor from './EnvironmentsEditor.vue'
 
@@ -10,13 +10,12 @@ const store = useAppStore()
 const editing = ref(false)
 // The environment form: `null` = closed, `'new'` = creating, else the custom environment being edited.
 const formFor = ref<CustomEnvironment | 'new' | null>(null)
-// Icons that failed to load (by env id and URL): the image is hidden and an empty placeholder keeps the names aligned.
-const failedIcons = ref(new Set<string>())
+// Icons that failed to load from every source: the image is hidden and an empty placeholder keeps the names aligned.
+const { src: iconSrc, failed: iconFailed, onError: onIconError } = useIconSources()
 const REORDER_HINT = 'Drag (or Alt+Arrow keys) to reorder'
 
-const iconKey = (env: Environment): string => `${env.id}|${env.icon}`
 function hasIcon(env: Environment): boolean {
-  return !!env.icon && !failedIcons.value.has(iconKey(env))
+  return !!env.icon && !iconFailed(env.icon)
 }
 // First two letters, shown in compact mode as the icon of a category without a usable one.
 function initials(name: string): string {
@@ -275,7 +274,7 @@ onBeforeUnmount(endPress)
             width="32"
             height="32"
             loading="lazy"
-            @error="failedIcons.add(iconKey(env))"
+            @error="onIconError(env.icon)"
           />
           <span v-else-if="store.compact" class="env-icon initials" aria-hidden="true">{{ initials(env.name) }}</span>
           <span v-else class="env-icon"></span>

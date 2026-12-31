@@ -1,4 +1,4 @@
-import { isIconKey } from '../shared/icons'
+import { ICON_BUCKET_PREFIX, isIconKey } from '../shared/icons'
 
 /**
  * The part of an R2 object the icon route needs (injected so the route is testable with a fake bucket).
@@ -38,7 +38,7 @@ function refererAllowed(referer: string, ownOrigin: string): boolean {
   return url.protocol === 'http:' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1')
 }
 
-/** `GET`/`HEAD /icons/<key>`: the mirrored poe.ninja item icons, served from R2. */
+/** `GET`/`HEAD /icons/<key>`: the mirrored poe.ninja item icons, served from R2 (the fallback for the CDN custom domain). */
 export async function handleIcons(request: Request, bucket: IconBucket): Promise<Response> {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return new Response('Method not allowed', { status: 405, headers: { allow: 'GET, HEAD' } })
@@ -66,7 +66,8 @@ export async function handleIcons(request: Request, bucket: IconBucket): Promise
   let object: IconObject | null
   try {
     // `onlyIf` lets R2 evaluate If-None-Match / If-Modified-Since itself: no body is read for a 304.
-    object = await bucket.get(key, { onlyIf: request.headers })
+    // (the bucket is shared with other projects: our icons live under ICON_BUCKET_PREFIX)
+    object = await bucket.get(ICON_BUCKET_PREFIX + key, { onlyIf: request.headers })
   } catch {
     return new Response('Icon storage unavailable', {
       status: 503,
